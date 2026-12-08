@@ -123,7 +123,7 @@ Chọn **B** cho cả bốn vấn đề, cụ thể như sau.
 ## Trade-offs và rủi ro còn lại
 
 - **DNS rebinding**: URL được kiểm tra trước khi tải, nhưng Reactor Netty phân giải DNS lại khi kết nối. Kẻ kiểm soát DNS có thể đổi IP giữa hai lần phân giải (R-33). Chỉ staff mới tạo được lịch OTA, nên chấp nhận được. Muốn chặn hẳn cần custom resolver trả đúng IP đã kiểm tra.
-- **Apple `nonce`** chưa được kiểm tra (FE chưa gửi nonce). Token Apple bị lộ có thể dùng lại tới khi hết hạn (R-30).
+- **Apple `nonce`**: đã kiểm tra từ 2026-12-08 (phần bổ sung về nút Apple bên dưới). Token **Google** chưa gắn nonce: token Google bị lộ vẫn dùng lại được tới khi hết hạn, khoảng 1 giờ (R-30).
 - **Cửa sổ overbooking OTA** bằng chu kỳ đồng bộ. iCal không có push (R-34).
 - UID event chỉ duy nhất trong một lịch. Hai lịch dùng trùng UID sẽ ghi đè block của nhau (hiếm gặp với Airbnb/Booking.com).
 - `modifyBooking` đổi ngày **không** cập nhật thời hạn PIN đã cấp. Lễ tân phải thu hồi rồi cấp lại (R-35).
@@ -152,3 +152,34 @@ CSP (đang report-only) thêm `https://accounts.google.com/gsi/` cho script, sty
 - với script Google giả lập: ID token tới backend kèm header CSRF, tài khoản nhân viên bị từ chối kèm thông báo rõ, khách được chuyển tới `/account`, `?redirect=//evil.example` bị bỏ qua.
 
 **Chưa thử với tài khoản Google thật**: cần chạy ở staging với client id thật và domain đã khai báo.
+
+## Bổ sung 2026-12-08: nút "Đăng nhập bằng Apple" ở frontend
+
+**Bối cảnh**: backend đã có `POST /auth/oauth/apple` nhưng frontend chưa có nút, và token Apple chưa được gắn `nonce` (mục rủi ro tồn dư ở trên).
+
+| Vấn đề | Chọn | Lý do / phương án bỏ |
+|---|---|---|
+| Luồng | Sign in with Apple JS, **popup mode** (`usePopup: true`): `AppleID.auth.signIn()` trả ID token, frontend gửi token và họ tên cho backend kiểm tra (mục 1) | Redirect mode (`response_mode=form_post`) cần endpoint nhận form POST cross-site từ Apple, không mang được cookie CSRF của trang |
+| Chống dùng lại token | `POST /auth/oauth/nonce` cấp **nonce dùng một lần** lưu trong HTTP session (32 byte ngẫu nhiên, hạn 10 phút, tối đa 3 nonce chờ). Apple chép nonce vào claim `nonce`. Backend chỉ nhận token có nonce do chính session đó cấp (dạng gốc hoặc SHA-256 hex) rồi xóa nonce. Sai hoặc thiếu: **401 `OAUTH_NONCE_INVALID`** | Nonce ký HMAC không lưu trạng thái thì không thu hồi được sau một lần dùng. Nonce chỉ sinh ở frontend thì backend không đối chiếu được nên không chặn được replay |
+| Thời điểm lấy nonce | Lấy nonce và gọi `AppleID.auth.init` **trước** khi bấm. Khi bấm, `signIn()` chạy đồng bộ trong handler | Safari chặn popup mở sau một `await`. Sau mỗi lần thử (kể cả hủy) và sau 9 phút trên trang đang hiển thị, nút tự lấy nonce mới |
+| `state` | Chuỗi ngẫu nhiên 128 bit cho mỗi lần thử, so lại khi Apple trả về. Lệch thì không gửi token | — |
+| Nút | Tự vẽ theo Human Interface Guidelines của Apple (nền trắng, viền đen, logo Apple), cùng kích thước với nút Google; chữ "Đăng nhập/Đăng ký bằng Apple" hoặc "Sign in/up with Apple" | Nút do script Apple vẽ đổi ngôn ngữ bằng cách nạp script khác theo locale, và kích thước không khớp nút Google |
+| Họ tên | Apple chỉ gửi họ tên ở **lần ủy quyền đầu tiên**. Frontend gửi `fullName`; giao diện tiếng Việt ghép họ trước tên ("Nguyễn Văn An") | Nếu lần đầu thất bại (mạng lỗi), họ tên không được gửi lại: tài khoản lấy email làm tên, khách sửa trong hồ sơ |
+| Email ẩn | Khách chọn "Hide My Email" thì tài khoản mới mang địa chỉ `@privaterelay.appleid.com` và **không** gắn vào tài khoản sẵn có dùng email thật | Đúng ý khách: họ đã chọn không lộ email. Email từ Nhu Villas chỉ tới được hộp thư relay khi domain gửi đã đăng ký với Apple (xem hướng dẫn triển khai) |
+| Return URL | `https://<domain>/login` cho cả trang đăng nhập và đăng ký | Popup mode không chuyển hướng tới URL này, nhưng Apple vẫn bắt URL phải nằm trong danh sách Return URL của Services ID |
+| Rate limit | `/auth/oauth/nonce` dùng giới hạn thường | Trang đăng nhập gọi nó mỗi lần mở. Bước đổi token (`/auth/oauth/apple`) vẫn ở nhóm giới hạn chặt |
+
+`GET /auth/oauth/providers` trả thêm `appleClientId` (Services ID, công khai). Endpoint nonce tạo session ẩn danh, và chỉ khi Apple đã cấu hình. Session id vẫn được đổi khi đăng nhập thành công, như trước. Nút Google và Apple cùng nằm trong `SocialSignIn`: provider nào không cấu hình hoặc không tải được script thì ẩn riêng nút đó; cả hai cùng ẩn thì bỏ luôn dòng "hoặc".
+
+CSP (đang report-only) thêm `https://appleid.cdn-apple.com` (script) và `https://appleid.apple.com` (connect, frame).
+
+**Cấu hình**: Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **Services IDs** → bật Sign in with Apple → Configure: chọn App ID chính, Domains = `<domain>`, Return URLs = `https://<domain>/login`. Đặt `APPLE_OAUTH_CLIENT_ID` = identifier của Services ID. Apple không nhận `localhost`: muốn thử ở máy dev cần domain https (tunnel).
+
+**Kiểm thử**:
+- Backend: `OAuthNonceStoreTest` (6: dùng một lần, chỉ trong session đã cấp, dạng SHA-256, hết hạn sau 10 phút, giữ 3 nonce mới nhất, đầu vào rỗng), `OAuthTokenVerifierServiceTest` (nonce lạ hoặc thiếu → `OAUTH_NONCE_INVALID`), `OAuthAccountLinkingTest` (nonce của trình duyệt khác bị từ chối, dùng lần hai bị từ chối, `/nonce` trả 503 khi Apple tắt), `OAuthNonceFilterChainTest` (3, qua toàn bộ filter chain: cần CSRF, `Cache-Control: no-store`, nonce nằm trong đúng session).
+- Frontend: `appleIdentity.test.ts` (8), `authFlow.test.ts` (thông báo lỗi theo provider, Return URL).
+- Smoke test Chromium với backend giả:
+  - script Apple thật tải được, nút sẵn sàng ở `/login` và `/register`, thẳng hàng với nút Google thật (cùng rộng 400 px);
+  - với script Apple giả lập: `init` đúng tham số và nonce do backend cấp, popup mở ngay trong cú click, hủy popup không báo lỗi, popup bị chặn có hướng dẫn, `state` lệch bị bỏ, tài khoản nhân viên bị từ chối, nonce dùng lại bị 401, lần đầu đăng nhập gửi họ tên và tới `/account` (`?redirect=//evil.example` bị bỏ qua), nonce tự làm mới sau 9 phút.
+
+**Chưa thử với Apple ID thật**: cần Services ID thật và domain https đã khai báo, chạy ở staging.

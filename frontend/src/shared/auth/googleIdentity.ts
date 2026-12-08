@@ -9,6 +9,8 @@
  * Reference: https://developers.google.com/identity/gsi/web/reference/js-reference
  */
 
+import { createScriptLoader, type ScriptHost } from './scriptLoader';
+
 export const GOOGLE_IDENTITY_SRC = 'https://accounts.google.com/gsi/client';
 
 export interface GoogleCredentialResponse {
@@ -45,49 +47,14 @@ export interface GoogleWindow {
     google?: { accounts?: { id?: GoogleAccountsId } };
 }
 
-interface ScriptElement {
-    src: string;
-    async: boolean;
-    defer: boolean;
-    onload: ((this: unknown, ev: unknown) => unknown) | null;
-    onerror: ((this: unknown, ev: unknown) => unknown) | null;
-}
-
-export interface ScriptHost {
-    createElement(tag: 'script'): ScriptElement;
-    head: { appendChild(node: ScriptElement): unknown };
-}
+export type { ScriptHost } from './scriptLoader';
 
 /**
  * Returns a loader that injects the GIS script at most once at a time. A failed load
  * (offline, blocked by an extension) is not cached, so a later call retries.
  */
 export function createGoogleIdentityLoader(win: GoogleWindow, doc: ScriptHost) {
-    let pending: Promise<GoogleAccountsId> | null = null;
-
-    return function load(): Promise<GoogleAccountsId> {
-        const ready = win.google?.accounts?.id;
-        if (ready) return Promise.resolve(ready);
-        if (pending) return pending;
-
-        pending = new Promise<GoogleAccountsId>((resolve, reject) => {
-            const script = doc.createElement('script');
-            script.src = GOOGLE_IDENTITY_SRC;
-            script.async = true;
-            script.defer = true;
-            script.onload = () => {
-                const id = win.google?.accounts?.id;
-                if (id) resolve(id);
-                else reject(new Error('Google Identity Services did not initialise'));
-            };
-            script.onerror = () => reject(new Error('Could not load Google Identity Services'));
-            doc.head.appendChild(script);
-        }).catch((error: unknown) => {
-            pending = null;
-            throw error;
-        });
-        return pending;
-    };
+    return createScriptLoader(GOOGLE_IDENTITY_SRC, () => win.google?.accounts?.id, doc, 'Google Identity Services');
 }
 
 let browserLoader: (() => Promise<GoogleAccountsId>) | null = null;

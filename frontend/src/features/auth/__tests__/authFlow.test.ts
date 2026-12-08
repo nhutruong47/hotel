@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { googleSignInErrorMessage, postLoginPath } from '../authFlow';
+import { appleRedirectUri, oauthSignInErrorMessage, postLoginPath } from '../authFlow';
 
 describe('postLoginPath', () => {
     it('returns to the page that asked for sign-in', () => {
@@ -21,26 +21,39 @@ describe('postLoginPath', () => {
     });
 });
 
-describe('googleSignInErrorMessage', () => {
-    it('explains why a staff account cannot use Google', () => {
-        expect(googleSignInErrorMessage({ status: 409, code: 'OAUTH_LINK_NOT_ALLOWED' }, true))
+describe('oauthSignInErrorMessage', () => {
+    it('explains why a staff account cannot use Google or Apple', () => {
+        expect(oauthSignInErrorMessage({ status: 409, code: 'OAUTH_LINK_NOT_ALLOWED' }, true, 'Google'))
             .toContain('mật khẩu');
-        expect(googleSignInErrorMessage({ status: 409, code: 'OAUTH_LINK_NOT_ALLOWED' }, false))
-            .toContain('password');
+        expect(oauthSignInErrorMessage({ status: 409, code: 'OAUTH_LINK_NOT_ALLOWED' }, false, 'Apple'))
+            .toBe('Staff accounts cannot sign in with Apple. Please use your username and password.');
     });
 
     it('maps the other backend codes and statuses', () => {
-        expect(googleSignInErrorMessage({ status: 403, code: 'ACCOUNT_DISABLED' }, true)).toContain('khóa');
-        expect(googleSignInErrorMessage({ status: 401, code: 'OAUTH_EMAIL_NOT_VERIFIED' }, false))
+        expect(oauthSignInErrorMessage({ status: 403, code: 'ACCOUNT_DISABLED' }, true, 'Google')).toContain('khóa');
+        expect(oauthSignInErrorMessage({ status: 401, code: 'OAUTH_EMAIL_NOT_VERIFIED' }, false, 'Google'))
             .toContain('not verified');
-        expect(googleSignInErrorMessage({ status: 503, code: 'OAUTH_PROVIDER_UNAVAILABLE' }, false))
-            .toContain('temporarily unavailable');
-        expect(googleSignInErrorMessage({ status: 429, code: 'RATE_LIMITED' }, false)).toContain('Too many');
+        expect(oauthSignInErrorMessage({ status: 503, code: 'OAUTH_PROVIDER_UNAVAILABLE' }, false, 'Apple'))
+            .toBe('Apple sign-in is temporarily unavailable. Please try again later or use your password.');
+        expect(oauthSignInErrorMessage({ status: 429, code: 'RATE_LIMITED' }, false, 'Google')).toContain('Too many');
+    });
+
+    it('asks to retry when the Apple nonce expired, and to allow pop-ups when blocked', () => {
+        expect(oauthSignInErrorMessage({ status: 401, code: 'OAUTH_NONCE_INVALID' }, true, 'Apple'))
+            .toContain('hết hạn');
+        expect(oauthSignInErrorMessage({ code: 'POPUP_BLOCKED' }, false, 'Apple')).toContain('allow pop-ups');
     });
 
     it('falls back to a generic message without leaking details', () => {
-        expect(googleSignInErrorMessage({ status: 401, code: 'UNAUTHORIZED' }, true))
+        expect(oauthSignInErrorMessage({ status: 401, code: 'UNAUTHORIZED' }, true, 'Google'))
             .toBe('Không thể đăng nhập bằng Google. Vui lòng thử lại.');
-        expect(googleSignInErrorMessage(undefined, false)).toBe('Could not sign in with Google. Please try again.');
+        expect(oauthSignInErrorMessage(undefined, false, 'Apple')).toBe('Could not sign in with Apple. Please try again.');
+    });
+});
+
+describe('appleRedirectUri', () => {
+    it('always points at the login page, the one Return URL to register with Apple', () => {
+        expect(appleRedirectUri('https://nhuvillas.vn')).toBe('https://nhuvillas.vn/login');
+        expect(appleRedirectUri('https://nhuvillas.vn/')).toBe('https://nhuvillas.vn/login');
     });
 });

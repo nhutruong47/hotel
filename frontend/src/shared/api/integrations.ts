@@ -1,11 +1,15 @@
 import { api, API_PATHS } from './client';
 import type { SessionUser } from '../auth/SessionProvider';
 
-/** GET /auth/oauth/providers. `googleClientId` is public and null when Google sign-in is off. */
+/**
+ * GET /auth/oauth/providers. The client ids are public (the buttons need them) and
+ * null when that provider is off.
+ */
 export interface OAuthProviders {
     google: boolean;
     apple: boolean;
     googleClientId: string | null;
+    appleClientId: string | null;
 }
 
 export interface VietQrPayload {
@@ -88,6 +92,8 @@ export interface IntegrationsStatusResponse {
 export const integrationsApi = {
     getOAuthProviders: () => api.get<OAuthProviders>(API_PATHS.auth.oauthProviders),
     loginWithGoogle: (idToken: string) => api.post<SessionUser>(API_PATHS.auth.oauthGoogle, { idToken }),
+    /** One-time nonce for the next Apple sign-in, bound to this browser session. */
+    getOAuthNonce: () => api.post<{ nonce: string }>(API_PATHS.auth.oauthNonce),
     loginWithApple: (idToken: string, fullName?: string) =>
         api.post<SessionUser>(API_PATHS.auth.oauthApple, { idToken, fullName }),
 

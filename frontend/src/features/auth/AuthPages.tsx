@@ -8,7 +8,7 @@ import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useSession, type SessionUser } from '../../shared/auth/SessionProvider';
 import { useTranslation } from '../../shared/i18n/hooks';
 import { postLoginPath } from './authFlow';
-import { GoogleSignInButton } from './GoogleSignInButton';
+import { SocialSignIn } from './SocialSignIn';
 
 // R-13: one-click demo accounts only where explicitly enabled (local/staging).
 // The password is injected at build time and never committed to source.
@@ -260,7 +260,7 @@ function PasswordInput({
 }
 
 /**
- * After any successful sign-in (password or Google): publish the user to the session
+ * After any successful sign-in (password, Google or Apple): publish the user to the session
  * context synchronously so RequireAuth never bounces back to /login, then redirect.
  */
 function useCompleteSignIn(redirectTo: string) {
@@ -514,8 +514,8 @@ export const LoginPage = () => {
           )}
         </button>
 
-        <GoogleSignInButton
-          text="signin_with"
+        <SocialSignIn
+          mode="signin"
           lang={isVi ? 'vi' : 'en'}
           onSignedIn={completeSignIn}
           onError={(message) => {
@@ -759,8 +759,8 @@ export const RegisterPage = () => {
           )}
         </button>
 
-        <GoogleSignInButton
-          text="signup_with"
+        <SocialSignIn
+          mode="signup"
           lang={isVi ? 'vi' : 'en'}
           onSignedIn={completeSignIn}
           onError={(message) => {

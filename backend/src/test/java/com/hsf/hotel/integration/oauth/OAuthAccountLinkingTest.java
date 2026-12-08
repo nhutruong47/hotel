@@ -10,10 +10,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,7 +48,7 @@ class OAuthAccountLinkingTest {
         when(identities.findByProviderAndProviderUserId(any(), any())).thenReturn(Optional.empty());
         verifier = mock(OAuthTokenVerifierService.class);
         api = new OAuthAuthApi(verifier, identities, users, encoder,
-                mock(AuditLogService.class));
+                mock(AuditLogService.class), new OAuthNonceStore());
     }
 
     private static User user(UserRole role, boolean verified, boolean disabled) {
@@ -124,19 +128,64 @@ class OAuthAccountLinkingTest {
     void providersEndpointPublishesWhatTheSignInButtonNeeds() {
         when(verifier.isGoogleConfigured()).thenReturn(true);
         when(verifier.googleClientId()).thenReturn("web.apps.googleusercontent.com");
+        when(verifier.isAppleConfigured()).thenReturn(true);
+        when(verifier.appleClientId()).thenReturn("com.nhuvillas.web");
 
         Map<String, Object> providers = api.getEnabledProviders().getBody().getData();
 
         assertThat(providers)
                 .containsEntry("google", true)
-                .containsEntry("apple", false)
-                .containsEntry("googleClientId", "web.apps.googleusercontent.com");
+                .containsEntry("apple", true)
+                .containsEntry("googleClientId", "web.apps.googleusercontent.com")
+                .containsEntry("appleClientId", "com.nhuvillas.web");
     }
 
     @Test
     void providersEndpointHidesGoogleWhenItIsOff() {
         Map<String, Object> providers = api.getEnabledProviders().getBody().getData();
 
-        assertThat(providers).containsEntry("google", false).containsEntry("googleClientId", null);
+        assertThat(providers).containsEntry("google", false).containsEntry("googleClientId", null)
+                .containsEntry("apple", false).containsEntry("appleClientId", null);
+    }
+
+    /** Runs Apple sign-in up to token verification and returns the nonce check it was given. */
+    private Predicate<String> appleNonceCheckFor(MockHttpServletRequest browser) {
+        AtomicReference<Predicate<String>> check = new AtomicReference<>();
+        doAnswer(inv -> {
+            check.set(inv.getArgument(2));
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "STOP", "stop before sign-in");
+        }).when(verifier).verifyAppleIdToken(anyString(), any(), any());
+        OAuthAuthApi.OAuthLoginRequest body = new OAuthAuthApi.OAuthLoginRequest();
+        body.idToken = "apple-id-token";
+        assertThatThrownBy(() -> api.loginWithApple(body, browser, new MockHttpServletResponse()))
+                .isInstanceOf(ApiException.class);
+        return check.get();
+    }
+
+    @Test
+    void appleSignInOnlyAcceptsANonceIssuedToTheSameBrowserSessionOnce() {
+        when(verifier.isAppleConfigured()).thenReturn(true);
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        var issued = api.issueNonce(browser);
+        String nonce = (String) issued.getBody().getData().get("nonce");
+        assertThat(nonce).hasSizeGreaterThanOrEqualTo(43);
+        assertThat(issued.getHeaders().getCacheControl()).contains("no-store");
+
+        MockHttpServletRequest otherBrowser = new MockHttpServletRequest();
+        api.issueNonce(otherBrowser);
+        assertThat(appleNonceCheckFor(otherBrowser).test(nonce)).isFalse();
+        assertThat(appleNonceCheckFor(new MockHttpServletRequest()).test(nonce)).isFalse();
+
+        MockHttpServletRequest sameBrowser = new MockHttpServletRequest();
+        sameBrowser.setSession(browser.getSession(false));
+        assertThat(appleNonceCheckFor(sameBrowser).test(nonce)).isTrue();
+        assertThat(appleNonceCheckFor(sameBrowser).test(nonce)).as("one-time").isFalse();
+    }
+
+    @Test
+    void nonceEndpointIsUnavailableWhileAppleIsOff() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        assertStatus(() -> api.issueNonce(browser), HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(browser.getSession(false)).as("no session for nothing").isNull();
     }
 }

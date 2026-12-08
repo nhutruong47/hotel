@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Verifies Google and Apple OpenID Connect ID tokens (ADR-0013).
@@ -95,6 +96,11 @@ public class OAuthTokenVerifierService {
         return isGoogleConfigured() ? googleClientId.trim() : null;
     }
 
+    /** The Apple Services ID, or {@code null} when Apple sign-in is off. Public, like the Google id. */
+    public String appleClientId() {
+        return isAppleConfigured() ? appleClientId.trim() : null;
+    }
+
     public VerifiedOAuthUser verifyGoogleIdToken(String idToken) {
         if (!isGoogleConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "OAUTH_NOT_CONFIGURED",
@@ -106,12 +112,24 @@ public class OAuthTokenVerifierService {
         return new VerifiedOAuthUser("GOOGLE", claims.getSubject(), email, name != null ? name : email);
     }
 
-    public VerifiedOAuthUser verifyAppleIdToken(String idToken, String fallbackFullName) {
+    /**
+     * @param nonceAccepted consumes the token's {@code nonce} claim; true only for a nonce
+     *                      issued to the caller's session ({@link OAuthNonceStore})
+     */
+    public VerifiedOAuthUser verifyAppleIdToken(String idToken, String fallbackFullName,
+                                                Predicate<String> nonceAccepted) {
         if (!isAppleConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "OAUTH_NOT_CONFIGURED",
                     "Apple Sign-In chưa được cấu hình");
         }
         JWTClaimsSet claims = verify("APPLE", idToken, appleKeys, appleClientId, APPLE_ISSUERS);
+        if (nonceAccepted == null || !nonceAccepted.test(stringClaim(claims, "nonce"))) {
+            // Valid Apple token, but not minted for this browser session: replayed or stale.
+            auditService.record("APPLE_OAUTH", "verify_nonce", "INBOUND", "REJECTED", 401,
+                    claims.getSubject(), "nonce missing or not issued to this session");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "OAUTH_NONCE_INVALID",
+                    "Phiên đăng nhập Apple đã hết hạn, vui lòng thử lại");
+        }
         String email = verifiedEmail("APPLE", claims);
         String name = fallbackFullName != null && !fallbackFullName.isBlank() ? fallbackFullName.trim() : email;
         return new VerifiedOAuthUser("APPLE", claims.getSubject(), email, name);

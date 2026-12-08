@@ -15,7 +15,7 @@
 | Quản lý | Nhập URL iCal của Airbnb/Booking.com cho từng villa. Ngày OTA đã bán bị chặn khi khách đặt trực tiếp | URL `https` public |
 | Quản lý / admin | Tab **Integrations** trong admin: trạng thái từng tích hợp, nhật ký gọi API ngoài | — |
 | Mọi người | Thời tiết Đà Lạt, địa điểm gần villa, tỷ giá | API key tương ứng. Thiếu key: thời tiết dùng ước tính theo mùa, bản đồ dùng danh sách địa điểm có sẵn |
-| Khách | Nút **"Đăng nhập bằng Google"** ở trang `/login` và `/register`. Lần đầu dùng sẽ tạo tài khoản khách đã xác thực email (hoặc gắn vào tài khoản khách trùng email) | `GOOGLE_OAUTH_CLIENT_ID` + domain khai báo trong Google Cloud Console (§5). Chưa cấu hình thì nút không hiện. Apple: chỉ có API, chưa có nút |
+| Khách | Nút **"Đăng nhập bằng Google"** và **"Đăng nhập bằng Apple"** ở trang `/login` và `/register`. Lần đầu dùng sẽ tạo tài khoản khách đã xác thực email (hoặc gắn vào tài khoản khách trùng email). Khách chọn ẩn email ở Apple sẽ có tài khoản riêng với địa chỉ `@privaterelay.appleid.com` | `GOOGLE_OAUTH_CLIENT_ID` + domain khai báo trong Google Cloud Console; `APPLE_OAUTH_CLIENT_ID` (Services ID) + domain và Return URL khai báo với Apple (§5). Provider nào chưa cấu hình thì nút đó không hiện |
 
 Tích hợp chưa cấu hình ở prod trả **503 `INTEGRATION_NOT_CONFIGURED`**. Không còn link thanh toán, PIN hay hóa đơn giả.
 
@@ -86,24 +86,25 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 5. Giữ `TURNSTILE_ENABLED=false` cho tới khi frontend có widget.
 6. Mở tab Integrations trong admin để xác nhận trạng thái.
 7. Google: trong Google Cloud Console, OAuth client loại **Web application**, thêm `https://<domain>` vào **Authorized JavaScript origins** (dev: `http://localhost` và `http://localhost:3000`). Không cần redirect URI. Thử đăng nhập bằng một tài khoản Google khách và một email trùng tài khoản staff (phải bị từ chối).
+8. Apple: tạo **Services ID**, bật Sign in with Apple, khai báo Domains = `<domain>` và Return URLs = `https://<domain>/login`. Đăng ký domain gửi email (Sign in with Apple for Email Communication) để email tới được địa chỉ ẩn `@privaterelay.appleid.com`. Thử với một Apple ID chọn "Hide My Email" và một Apple ID trùng email staff (phải bị từ chối).
 
 ## 6. Kiểm thử
 
 | Loại | Kết quả |
 |---|---|
-| Unit + integration (H2), toàn bộ backend | 339 test, 0 lỗi |
-| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom` |
+| Unit + integration (H2), toàn bộ backend | 355 test, 0 lỗi |
+| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9) |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
-| Frontend | `tsc`, `vitest` (28, gồm `googleIdentity.test.ts` và `authFlow.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google (ADR-0013, phần bổ sung) |
+| Frontend | `tsc`, `vitest` (38, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts` và `authFlow.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google và nút Apple (ADR-0013, các phần bổ sung) |
 
-**Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật. Cần chạy ở staging trước khi bật ở prod.
+**Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật (Apple cần Services ID và domain https thật). Cần chạy ở staging trước khi bật ở prod.
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- Frontend chưa có nút Apple và widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- Frontend chưa có widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
-- Apple `nonce` chưa được kiểm tra (R-30). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
+- Token Google chưa gắn `nonce` (R-30; token Apple đã có từ 2026-12-08). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
 - Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.
 - `guest_ekyc_records` chứa họ tên, ngày sinh, quốc tịch của khách nhưng chưa có chính sách lưu trữ/xóa. Cần bổ sung vào bảng retention ở [database-design.md](../architecture/database-design.md).
 - `S3MediaStorageService` trả key/URL khác định dạng local storage. Kiểm tra ở staging trước khi bật `STORAGE_PROVIDER=s3`.

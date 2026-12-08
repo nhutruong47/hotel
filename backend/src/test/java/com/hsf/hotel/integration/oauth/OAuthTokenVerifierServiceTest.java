@@ -104,18 +104,54 @@ class OAuthTokenVerifierServiceTest {
         assertRejected(() -> verifier.verifyGoogleIdToken(unverified), HttpStatus.UNAUTHORIZED);
     }
 
+    private static String appleToken(RSAKey key, Consumer<JWTClaimsSet.Builder> claims) throws Exception {
+        return sign(key, b -> {
+            b.issuer("https://appleid.apple.com").audience(APPLE_CLIENT)
+                    .claim("email_verified", "true").claim("nonce", "nonce-issued-to-this-session");
+            claims.accept(b);
+        });
+    }
+
+    private static boolean issuedNonce(String claim) {
+        return "nonce-issued-to-this-session".equals(claim);
+    }
+
     @Test
     void appleTokensNeedAValidSignature() throws Exception {
-        String genuine = sign(providerKey, b -> b.issuer("https://appleid.apple.com").audience(APPLE_CLIENT)
-                .claim("email_verified", "true"));
-        assertThat(verifier.verifyAppleIdToken(genuine, "Nguyen Van A").fullName()).isEqualTo("Nguyen Van A");
+        String genuine = appleToken(providerKey, b -> {});
+        assertThat(verifier.verifyAppleIdToken(genuine, "Nguyen Van A", OAuthTokenVerifierServiceTest::issuedNonce)
+                .fullName()).isEqualTo("Nguyen Van A");
 
         // The pre-fix attack: right iss/aud/email in the payload, garbage signature.
         String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 ("{\"iss\":\"https://appleid.apple.com\",\"aud\":\"" + APPLE_CLIENT
                         + "\",\"sub\":\"x\",\"email\":\"admin@nhu-villas.com\",\"email_verified\":\"true\"}").getBytes());
         String forged = "eyJhbGciOiJSUzI1NiJ9." + payload + ".c2lnbmF0dXJl";
-        assertRejected(() -> verifier.verifyAppleIdToken(forged, null), HttpStatus.UNAUTHORIZED);
+        assertRejected(() -> verifier.verifyAppleIdToken(forged, null, c -> true), HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void appleTokensMustCarryANonceIssuedToThisSession() throws Exception {
+        String replayed = appleToken(providerKey, b -> b.claim("nonce", "nonce-from-another-browser"));
+        String noNonce = appleToken(providerKey, b -> b.claim("nonce", null));
+        for (String token : new String[]{replayed, noNonce}) {
+            assertThatThrownBy(() -> verifier.verifyAppleIdToken(token, null, OAuthTokenVerifierServiceTest::issuedNonce))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(e -> {
+                        assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                        assertThat(((ApiException) e).getCode()).isEqualTo("OAUTH_NONCE_INVALID");
+                    });
+        }
+        String genuine = appleToken(providerKey, b -> {});
+        assertRejected(() -> verifier.verifyAppleIdToken(genuine, null, null), HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void appleNameFallsBackToTheEmailWhenAppleSentNone() throws Exception {
+        var user = verifier.verifyAppleIdToken(appleToken(providerKey, b -> {}), "  ",
+                OAuthTokenVerifierServiceTest::issuedNonce);
+        assertThat(user.provider()).isEqualTo("APPLE");
+        assertThat(user.fullName()).isEqualTo("guest@example.com");
     }
 
     @Test
@@ -137,12 +173,14 @@ class OAuthTokenVerifierServiceTest {
         var off = new OAuthTokenVerifierService("", "", new ImmutableJWKSet<>(new JWKSet()),
                 new ImmutableJWKSet<>(new JWKSet()), Mockito.mock(ExternalApiAuditService.class));
         assertRejected(() -> off.verifyGoogleIdToken("x"), HttpStatus.SERVICE_UNAVAILABLE);
-        assertRejected(() -> off.verifyAppleIdToken("x", null), HttpStatus.SERVICE_UNAVAILABLE);
+        assertRejected(() -> off.verifyAppleIdToken("x", null, c -> true), HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(off.googleClientId()).isNull();
+        assertThat(off.appleClientId()).isNull();
     }
 
     @Test
-    void publishesTheGoogleClientIdTheButtonNeeds() {
+    void publishesTheClientIdsTheButtonsNeed() {
         assertThat(verifier.googleClientId()).isEqualTo(GOOGLE_CLIENT);
+        assertThat(verifier.appleClientId()).isEqualTo(APPLE_CLIENT);
     }
 }

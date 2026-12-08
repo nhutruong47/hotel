@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -62,24 +63,27 @@ public class OAuthAuthApi {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
+    private final OAuthNonceStore nonceStore;
     private final ChangeSessionIdAuthenticationStrategy sessionStrategy = new ChangeSessionIdAuthenticationStrategy();
 
     public OAuthAuthApi(OAuthTokenVerifierService verifierService,
                         UserOAuthIdentityRepository oauthIdentityRepository,
                         UserRepository userRepository,
                         PasswordEncoder passwordEncoder,
-                        AuditLogService auditLogService) {
+                        AuditLogService auditLogService,
+                        OAuthNonceStore nonceStore) {
         this.verifierService = verifierService;
         this.oauthIdentityRepository = oauthIdentityRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditLogService = auditLogService;
+        this.nonceStore = nonceStore;
     }
 
     /**
-     * Which sign-in providers are on, plus the Google client id the frontend needs to
-     * render the button. Served at runtime so GOOGLE_OAUTH_CLIENT_ID is the single
-     * setting (no frontend rebuild); the id is public, unlike a client secret.
+     * Which sign-in providers are on, plus the client ids the frontend needs to render
+     * the buttons. Served at runtime so GOOGLE_OAUTH_CLIENT_ID / APPLE_OAUTH_CLIENT_ID
+     * are the single settings (no frontend rebuild); the ids are public, unlike secrets.
      */
     @GetMapping("/providers")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEnabledProviders() {
@@ -87,7 +91,25 @@ public class OAuthAuthApi {
         providers.put("google", verifierService.isGoogleConfigured());
         providers.put("apple", verifierService.isAppleConfigured());
         providers.put("googleClientId", verifierService.googleClientId());
+        providers.put("appleClientId", verifierService.appleClientId());
         return ResponseEntity.ok(ApiResponse.ok(providers));
+    }
+
+    /**
+     * A one-time nonce for the next Apple sign-in. Apple copies it into the ID token, and
+     * {@link #loginWithApple} accepts only a token carrying a nonce issued to this browser
+     * session, so a token captured elsewhere cannot be replayed here.
+     */
+    @PostMapping("/nonce")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> issueNonce(HttpServletRequest request) {
+        if (!verifierService.isAppleConfigured()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "OAUTH_NOT_CONFIGURED",
+                    "Apple Sign-In chưa được cấu hình");
+        }
+        String nonce = nonceStore.issue(request.getSession(true));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(Map.of("nonce", nonce)));
     }
 
     @PostMapping("/google")
@@ -105,7 +127,9 @@ public class OAuthAuthApi {
             @Valid @RequestBody OAuthLoginRequest req,
             HttpServletRequest request,
             HttpServletResponse response) {
-        return signIn(verifierService.verifyAppleIdToken(req.idToken, req.fullName), request, response);
+        OAuthTokenVerifierService.VerifiedOAuthUser verified = verifierService.verifyAppleIdToken(
+                req.idToken, req.fullName, claim -> nonceStore.consume(request.getSession(false), claim));
+        return signIn(verified, request, response);
     }
 
     private ResponseEntity<ApiResponse<Map<String, Object>>> signIn(

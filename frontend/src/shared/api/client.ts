@@ -196,6 +196,7 @@ export const API_PATHS = {
         oauthProviders: '/auth/oauth/providers',
         oauthGoogle: '/auth/oauth/google',
         oauthApple: '/auth/oauth/apple',
+        oauthNonce: '/auth/oauth/nonce',
     },
     profile: '/profile',
     profilePassword: '/profile/password',
