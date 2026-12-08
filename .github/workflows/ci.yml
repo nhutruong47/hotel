@@ -220,21 +220,31 @@ jobs:
       - name: Push images to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          set -e
           OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          failed=0
           for app in backend frontend; do
             for tag in "${{ github.sha }}" latest; do
               ref="ghcr.io/$OWNER/hotel-$app:$tag"
               docker tag "hotel-$app:ci" "$ref"
-              if ! out="$(docker push "$ref" 2>&1)"; then
+              # The first push of a new package can be denied while GHCR links it to
+              # the repository, so retry with backoff before giving up.
+              ok=0
+              for attempt in 1 2 3 4; do
+                if out="$(docker push "$ref" 2>&1)"; then ok=1; break; fi
+                echo "push $ref attempt $attempt failed: $(printf '%s' "$out" | tail -n 1)"
+                sleep $((attempt * 20))
+              done
+              if [ "$ok" = 1 ]; then
+                echo "pushed $ref"
+              else
                 # Surface the registry's own message as an annotation (readable without log access).
                 msg="$(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
                 echo "::error title=GHCR push failed for $ref::$msg | Fix: repo Settings > Actions > General > Workflow permissions = Read and write; and, if the package already exists, Package settings > Manage Actions access > add repository '${{ github.event.repository.name }}' with role Write."
-                exit 1
+                failed=1
               fi
-              echo "pushed $ref"
             done
           done
+          exit "$failed"
 
   frontend-check:
     name: Frontend Quality & Build (Next.js 15 & TypeScript)
