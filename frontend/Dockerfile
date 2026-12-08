@@ -29,7 +29,8 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_REALTIME_URL=${NEXT_PUBLIC_REALTIME_URL} \
     NEXT_TELEMETRY_DISABLED=1
 
-RUN npm run build
+# next/font/google fetches fonts during the build: retry once on a network hiccup.
+RUN npm run build || (echo "next build failed, retrying once in 20s" && sleep 20 && npm run build)
 
 # Runtime stage
 FROM node:22-alpine AS runner

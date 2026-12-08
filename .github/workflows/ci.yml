@@ -273,8 +273,20 @@ jobs:
         working-directory: frontend
         run: npm test -- --run
 
+      # next/font/google downloads the fonts at build time, so a Google Fonts or
+      # network hiccup fails an otherwise good build: retry once, and put the first
+      # error line in an annotation (readable without log access).
       - name: Run Next.js production build
         working-directory: frontend
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8080
-        run: npm run build
+        run: |
+          for attempt in 1 2; do
+            if npm run build > build.log 2>&1; then cat build.log; exit 0; fi
+            cat build.log
+            msg="$(grep -m1 -iE 'error|failed' build.log | cut -c1-400)"
+            echo "::warning title=Next.js build attempt $attempt failed::$msg"
+            sleep 20
+          done
+          echo "::error title=Next.js build failed twice::$msg"
+          exit 1
