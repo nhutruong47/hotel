@@ -1,4 +1,12 @@
 import { api, API_PATHS } from './client';
+import type { SessionUser } from '../auth/SessionProvider';
+
+/** GET /auth/oauth/providers. `googleClientId` is public and null when Google sign-in is off. */
+export interface OAuthProviders {
+    google: boolean;
+    apple: boolean;
+    googleClientId: string | null;
+}
 
 export interface VietQrPayload {
     bookingId: number;
@@ -78,9 +86,10 @@ export interface IntegrationsStatusResponse {
 }
 
 export const integrationsApi = {
-    getOAuthProviders: () => api.get<{ google: boolean; apple: boolean }>(API_PATHS.auth.oauthProviders),
-    loginWithGoogle: (idToken: string) => api.post(API_PATHS.auth.oauthGoogle, { idToken }),
-    loginWithApple: (idToken: string, fullName?: string) => api.post(API_PATHS.auth.oauthApple, { idToken, fullName }),
+    getOAuthProviders: () => api.get<OAuthProviders>(API_PATHS.auth.oauthProviders),
+    loginWithGoogle: (idToken: string) => api.post<SessionUser>(API_PATHS.auth.oauthGoogle, { idToken }),
+    loginWithApple: (idToken: string, fullName?: string) =>
+        api.post<SessionUser>(API_PATHS.auth.oauthApple, { idToken, fullName }),
 
     getVietQr: (bookingId: number | string) => api.get<VietQrPayload>(API_PATHS.payments.vietQr(bookingId)),
     createVnPayCheckout: (bookingId: number | string) =>

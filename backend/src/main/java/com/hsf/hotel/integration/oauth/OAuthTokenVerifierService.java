@@ -87,6 +87,14 @@ public class OAuthTokenVerifierService {
         return appleClientId != null && !appleClientId.isBlank();
     }
 
+    /**
+     * The Google OAuth client id, or {@code null} when Google sign-in is off. Public by
+     * design: the browser needs it to render Google's sign-in button.
+     */
+    public String googleClientId() {
+        return isGoogleConfigured() ? googleClientId.trim() : null;
+    }
+
     public VerifiedOAuthUser verifyGoogleIdToken(String idToken) {
         if (!isGoogleConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "OAUTH_NOT_CONFIGURED",

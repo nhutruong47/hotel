@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +30,7 @@ class OAuthAccountLinkingTest {
     private UserOAuthIdentityRepository identities;
     private UserRepository users;
     private PasswordEncoder encoder;
+    private OAuthTokenVerifierService verifier;
     private OAuthAuthApi api;
     private final HttpServletRequest request = mock(HttpServletRequest.class);
 
@@ -40,7 +42,8 @@ class OAuthAccountLinkingTest {
         when(encoder.encode(anyString())).thenReturn("{bcrypt}random");
         when(users.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(identities.findByProviderAndProviderUserId(any(), any())).thenReturn(Optional.empty());
-        api = new OAuthAuthApi(mock(OAuthTokenVerifierService.class), identities, users, encoder,
+        verifier = mock(OAuthTokenVerifierService.class);
+        api = new OAuthAuthApi(verifier, identities, users, encoder,
                 mock(AuditLogService.class));
     }
 
@@ -115,5 +118,25 @@ class OAuthAccountLinkingTest {
         assertThat(created.getEmailVerified()).isTrue();
         ArgumentCaptor<UserOAuthIdentity> link = ArgumentCaptor.forClass(UserOAuthIdentity.class);
         verify(identities).save(link.capture());
+    }
+
+    @Test
+    void providersEndpointPublishesWhatTheSignInButtonNeeds() {
+        when(verifier.isGoogleConfigured()).thenReturn(true);
+        when(verifier.googleClientId()).thenReturn("web.apps.googleusercontent.com");
+
+        Map<String, Object> providers = api.getEnabledProviders().getBody().getData();
+
+        assertThat(providers)
+                .containsEntry("google", true)
+                .containsEntry("apple", false)
+                .containsEntry("googleClientId", "web.apps.googleusercontent.com");
+    }
+
+    @Test
+    void providersEndpointHidesGoogleWhenItIsOff() {
+        Map<String, Object> providers = api.getEnabledProviders().getBody().getData();
+
+        assertThat(providers).containsEntry("google", false).containsEntry("googleClientId", null);
     }
 }

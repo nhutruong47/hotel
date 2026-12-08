@@ -15,7 +15,7 @@
 | Quản lý | Nhập URL iCal của Airbnb/Booking.com cho từng villa. Ngày OTA đã bán bị chặn khi khách đặt trực tiếp | URL `https` public |
 | Quản lý / admin | Tab **Integrations** trong admin: trạng thái từng tích hợp, nhật ký gọi API ngoài | — |
 | Mọi người | Thời tiết Đà Lạt, địa điểm gần villa, tỷ giá | API key tương ứng. Thiếu key: thời tiết dùng ước tính theo mùa, bản đồ dùng danh sách địa điểm có sẵn |
-| Khách | Đăng nhập bằng Google/Apple | **Chưa có nút ở frontend**. Chỉ API đã sẵn sàng (§3) |
+| Khách | Nút **"Đăng nhập bằng Google"** ở trang `/login` và `/register`. Lần đầu dùng sẽ tạo tài khoản khách đã xác thực email (hoặc gắn vào tài khoản khách trùng email) | `GOOGLE_OAUTH_CLIENT_ID` + domain khai báo trong Google Cloud Console (§5). Chưa cấu hình thì nút không hiện. Apple: chỉ có API, chưa có nút |
 
 Tích hợp chưa cấu hình ở prod trả **503 `INTEGRATION_NOT_CONFIGURED`**. Không còn link thanh toán, PIN hay hóa đơn giả.
 
@@ -38,7 +38,7 @@ Chi tiết lý do ở ADR-0013. Tóm tắt:
 
 | Endpoint | Quyền | Ghi chú |
 |---|---|---|
-| `GET /api/v1/auth/oauth/providers` | Public | Provider nào đã cấu hình |
+| `GET /api/v1/auth/oauth/providers` | Public | `{google, apple, googleClientId}`. Client id của Google là thông tin công khai; frontend dùng nó để vẽ nút |
 | `POST /api/v1/auth/oauth/google`, `/apple` | Public, rate limit chặt | Body `{idToken, fullName?}`. Lỗi: 401, 403 `ACCOUNT_DISABLED`, 409 `OAUTH_LINK_NOT_ALLOWED`, 503 `OAUTH_PROVIDER_UNAVAILABLE` |
 | `GET /api/v1/payments/vietqr/{bookingId}` | Chủ booking / staff | Ảnh QR chuyển khoản. Chỉ khi `PENDING_PAYMENT` |
 | `POST /api/v1/payments/vnpay/{bookingId}`, `/momo/{bookingId}` | Chủ booking / staff | Chỉ khi `PENDING_PAYMENT` (không thì 409). Trả URL thanh toán |
@@ -85,6 +85,7 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 4. TTLock: gán `smart_lock_device_id` cho từng villa.
 5. Giữ `TURNSTILE_ENABLED=false` cho tới khi frontend có widget.
 6. Mở tab Integrations trong admin để xác nhận trạng thái.
+7. Google: trong Google Cloud Console, OAuth client loại **Web application**, thêm `https://<domain>` vào **Authorized JavaScript origins** (dev: `http://localhost` và `http://localhost:3000`). Không cần redirect URI. Thử đăng nhập bằng một tài khoản Google khách và một email trùng tài khoản staff (phải bị từ chối).
 
 ## 6. Kiểm thử
 
@@ -94,13 +95,13 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 | Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom` |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
-| Frontend | `tsc`, `vitest` (14), `eslint`, `next build` |
+| Frontend | `tsc`, `vitest` (28, gồm `googleIdentity.test.ts` và `authFlow.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google (ADR-0013, phần bổ sung) |
 
 **Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật. Cần chạy ở staging trước khi bật ở prod.
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- Frontend chưa có nút đăng nhập Google/Apple và widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- Frontend chưa có nút Apple và widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
 - Apple `nonce` chưa được kiểm tra (R-30). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
 - Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.

@@ -23,6 +23,7 @@ import org.springframework.security.web.authentication.session.ChangeSessionIdAu
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,12 +76,18 @@ public class OAuthAuthApi {
         this.auditLogService = auditLogService;
     }
 
+    /**
+     * Which sign-in providers are on, plus the Google client id the frontend needs to
+     * render the button. Served at runtime so GOOGLE_OAUTH_CLIENT_ID is the single
+     * setting (no frontend rebuild); the id is public, unlike a client secret.
+     */
     @GetMapping("/providers")
-    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getEnabledProviders() {
-        return ResponseEntity.ok(ApiResponse.ok(Map.of(
-                "google", verifierService.isGoogleConfigured(),
-                "apple", verifierService.isAppleConfigured()
-        )));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getEnabledProviders() {
+        Map<String, Object> providers = new LinkedHashMap<>();
+        providers.put("google", verifierService.isGoogleConfigured());
+        providers.put("apple", verifierService.isAppleConfigured());
+        providers.put("googleClientId", verifierService.googleClientId());
+        return ResponseEntity.ok(ApiResponse.ok(providers));
     }
 
     @PostMapping("/google")

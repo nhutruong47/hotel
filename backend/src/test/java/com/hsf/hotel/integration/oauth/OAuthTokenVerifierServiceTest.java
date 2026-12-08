@@ -138,5 +138,11 @@ class OAuthTokenVerifierServiceTest {
                 new ImmutableJWKSet<>(new JWKSet()), Mockito.mock(ExternalApiAuditService.class));
         assertRejected(() -> off.verifyGoogleIdToken("x"), HttpStatus.SERVICE_UNAVAILABLE);
         assertRejected(() -> off.verifyAppleIdToken("x", null), HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(off.googleClientId()).isNull();
+    }
+
+    @Test
+    void publishesTheGoogleClientIdTheButtonNeeds() {
+        assertThat(verifier.googleClientId()).isEqualTo(GOOGLE_CLIENT);
     }
 }

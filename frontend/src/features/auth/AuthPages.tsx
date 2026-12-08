@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useSession, type SessionUser } from '../../shared/auth/SessionProvider';
 import { useTranslation } from '../../shared/i18n/hooks';
+import { postLoginPath } from './authFlow';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 // R-13: one-click demo accounts only where explicitly enabled (local/staging).
 // The password is injected at build time and never committed to source.
@@ -257,6 +259,23 @@ function PasswordInput({
   );
 }
 
+/**
+ * After any successful sign-in (password or Google): publish the user to the session
+ * context synchronously so RequireAuth never bounces back to /login, then redirect.
+ */
+function useCompleteSignIn(redirectTo: string) {
+  const router = useRouter();
+  const { setUser, refresh } = useSession();
+  return useCallback(
+    (user: SessionUser) => {
+      setUser(user);
+      refresh().catch(() => undefined);
+      router.push(postLoginPath(redirectTo, user?.role));
+    },
+    [redirectTo, refresh, router, setUser],
+  );
+}
+
 /* ============================================================
    Login Page with 1-Click Digital Keycards
    ============================================================ */
@@ -264,11 +283,10 @@ function PasswordInput({
 export const LoginPage = () => {
   const { t, lang } = useTranslation();
   const isVi = lang === 'vi';
-  const router = useRouter();
-  const { setUser, refresh } = useSession();
   const params = useSearchParams();
   const redirectTo = params.get('redirect') ?? '';
   const reason = params.get('reason') ?? '';
+  const completeSignIn = useCompleteSignIn(redirectTo);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -293,23 +311,7 @@ export const LoginPage = () => {
   const mutation = useMutation<AuthResponse, ApiError, { user: string; pass: string }>({
     mutationFn: ({ user, pass }) =>
       api.post<AuthResponse>(API_PATHS.auth.login, { username: user.trim(), password: pass }),
-    onSuccess: async (data) => {
-      // Synchronously update session context so RequireAuth never bounces back to /login
-      setUser(data);
-      refresh().catch(() => undefined);
-
-      const role = data?.role;
-      const safeRedirect =
-        redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
-          ? redirectTo
-          : null;
-
-      if (safeRedirect) {
-        router.push(safeRedirect);
-      } else {
-        router.push(['STAFF', 'MANAGER', 'ADMIN'].includes(role ?? '') ? '/admin' : '/account');
-      }
-    },
+    onSuccess: (data) => completeSignIn(data),
     onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
   });
 
@@ -512,6 +514,16 @@ export const LoginPage = () => {
           )}
         </button>
 
+        <GoogleSignInButton
+          text="signin_with"
+          lang={isVi ? 'vi' : 'en'}
+          onSignedIn={completeSignIn}
+          onError={(message) => {
+            setInfoMsg(null);
+            setErrorMsg(message);
+          }}
+        />
+
         <p className="text-center text-sm text-brand-ink/60">
           {t('auth.noProfile')}{' '}
           <Link
@@ -536,6 +548,7 @@ export const RegisterPage = () => {
   const router = useRouter();
   const params = useSearchParams();
   const redirectTo = params.get('redirect') ?? '';
+  const completeSignIn = useCompleteSignIn(redirectTo);
 
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
@@ -745,6 +758,16 @@ export const RegisterPage = () => {
             `${t('auth.createProfile')} →`
           )}
         </button>
+
+        <GoogleSignInButton
+          text="signup_with"
+          lang={isVi ? 'vi' : 'en'}
+          onSignedIn={completeSignIn}
+          onError={(message) => {
+            setSuccessMsg(null);
+            setErrorMsg(message);
+          }}
+        />
 
         <p className="text-center text-sm text-brand-ink/58">
           {t('auth.alreadyGuest')}{' '}

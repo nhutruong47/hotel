@@ -130,3 +130,25 @@ Chọn **B** cho cả bốn vấn đề, cụ thể như sau.
 - Turnstile **fail-open** khi Cloudflare lỗi, để không chặn đặt phòng. Rate limit vẫn còn tác dụng.
 - `calendar.ics` export là public (OTA cần đọc). Nó chỉ chứa mã booking, ngày và số villa, không có dữ liệu khách, nhưng lộ lịch lấp đầy. Có thể thêm token bí mật vào URL sau (R-36).
 - `S3MediaStorageService` trả key/URL khác định dạng URL của local storage. Chỉ bật `STORAGE_PROVIDER=s3` sau khi kiểm tra ảnh hiển thị đúng.
+
+## Bổ sung 2026-12-08: nút "Đăng nhập bằng Google" ở frontend
+
+**Bối cảnh**: backend đã có `POST /auth/oauth/google` nhưng frontend chưa có nút.
+
+| Vấn đề | Chọn | Lý do / phương án bỏ |
+|---|---|---|
+| Luồng | Google Identity Services, **popup mode**: Google trả ID token cho callback, frontend gửi nguyên token cho backend kiểm tra (mục 1) | Redirect mode (`login_uri`) cần thêm endpoint nhận form POST từ Google kèm CSRF riêng (`g_csrf_token`). One Tap tự bật lên bị bỏ vì làm phiền khách |
+| Client id | Backend trả `googleClientId` trong `GET /auth/oauth/providers` | Build arg `NEXT_PUBLIC_GOOGLE_CLIENT_ID` buộc build lại frontend và giữ hai biến đồng bộ. Client id là thông tin công khai (khác client secret) |
+| Hiển thị | Chỉ hiện khi backend báo đã cấu hình **và** script Google tải được; lỗi thì ẩn, form mật khẩu vẫn dùng được | — |
+| Sau đăng nhập | Dùng chung bước với đăng nhập mật khẩu (`useCompleteSignIn`). `?redirect=` chỉ nhận đường dẫn cùng site: chặn cả `//host` và `/\host` | Trước đây chỉ chặn `//host` |
+| COOP | nginx đổi `Cross-Origin-Opener-Policy` từ `same-origin` sang `same-origin-allow-popups` | Với `same-origin`, popup Google không gửi được kết quả về trang. Trang vẫn được cô lập khỏi cửa sổ cross-origin đã mở nó; popup do chính trang mở (Google, Stripe) giữ được `window.opener` |
+
+CSP (đang report-only) thêm `https://accounts.google.com/gsi/` cho script, style, connect, frame.
+
+**Cấu hình**: Google Cloud Console → OAuth client loại *Web application*, *Authorized JavaScript origins* = `https://<domain>` (dev: `http://localhost`, `http://localhost:3000`). Không cần redirect URI.
+
+**Kiểm thử**: `googleIdentity.test.ts` (nạp script một lần, thử lại sau lỗi, khởi tạo một lần, popup mode, không auto sign-in), `authFlow.test.ts` (redirect chỉ cùng site, thông báo lỗi theo mã), `OAuthAccountLinkingTest` (`/providers` trả client id). Smoke test trên Chromium với backend giả:
+- nút thật của Google hiển thị ở `/login` và `/register` (tiếng Việt);
+- với script Google giả lập: ID token tới backend kèm header CSRF, tài khoản nhân viên bị từ chối kèm thông báo rõ, khách được chuyển tới `/account`, `?redirect=//evil.example` bị bỏ qua.
+
+**Chưa thử với tài khoản Google thật**: cần chạy ở staging với client id thật và domain đã khai báo.
