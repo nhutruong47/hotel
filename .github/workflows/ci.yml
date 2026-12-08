@@ -158,8 +158,15 @@ jobs:
           set -e
           docker network create drill
           docker run -d --name drill-db --network drill -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=hotel postgres:16-alpine
-          for i in $(seq 1 30); do docker exec drill-db pg_isready -U postgres -d hotel && break; sleep 1; done
-          docker exec drill-db psql -U postgres -d hotel -v ON_ERROR_STOP=1 -c \
+          # Probe over TCP: the image's first-boot init server listens on the unix socket
+          # only and then restarts, so a socket probe can report "ready" too early.
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec drill-db pg_isready -h 127.0.0.1 -U postgres -d hotel; then ready=1; break; fi
+            sleep 1
+          done
+          [ "$ready" = 1 ] || { docker logs drill-db; echo "::error::drill-db never became ready"; exit 1; }
+          docker exec -e PGPASSWORD=drill drill-db psql -h 127.0.0.1 -U postgres -d hotel -v ON_ERROR_STOP=1 -c \
             "CREATE TABLE users(id int); CREATE TABLE rooms(id int); CREATE TABLE bookings(id int); CREATE TABLE payments(id int);
              INSERT INTO bookings SELECT generate_series(1,100);"
           mkdir -p /tmp/backups /tmp/metrics

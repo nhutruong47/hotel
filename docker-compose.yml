@@ -29,7 +29,9 @@ services:
       # Pre-creates btree_gist / pg_trgm on a fresh volume (V4, V13).
       - ./database/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hotel_user -d hotel"]
+      # TCP probe: on first boot the init server listens on the unix socket only and
+      # then restarts, so a socket probe could mark the DB healthy too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hotel_user -d hotel"]
       interval: 10s
       timeout: 5s
       retries: 5
