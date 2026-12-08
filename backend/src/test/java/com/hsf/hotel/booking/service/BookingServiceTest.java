@@ -224,6 +224,20 @@ class BookingServiceTest {
 
             assertTrue(available);
         }
+
+        @Test
+        @DisplayName("ADR-0013: a night blocked by an OTA calendar makes the villa unavailable")
+        void externalOccupancyBlocksTheRoom() {
+            when(bookingRepository.findConflictingBookings(any(), any(), any())).thenReturn(List.of());
+            LocalDate in = LocalDate.now().plusDays(1);
+            LocalDate out = LocalDate.now().plusDays(3);
+            ExternalOccupancyCheck otaBlocks = (roomId, checkIn, exclusiveEnd) ->
+                    roomId.equals(testRoom.getId()) && checkIn.equals(in) && exclusiveEnd.equals(out);
+            bookingService.setExternalOccupancyChecks(List.of(otaBlocks));
+
+            assertFalse(bookingService.isRoomAvailable(testRoom, in, out));
+            assertTrue(bookingService.isRoomAvailable(testRoom, in.plusDays(5), out.plusDays(5)));
+        }
     }
 
     @Nested

@@ -27,7 +27,20 @@ class PostgresMigrationIT extends AbstractPostgresIT {
         String latest = jdbc.queryForObject(
                 "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL "
                         + "ORDER BY installed_rank DESC LIMIT 1", String.class);
-        assertThat(latest).isEqualTo("20");
+        assertThat(latest).isEqualTo("26");
+    }
+
+    @Test
+    void momoPaymentsPassTheGatewayCheck() {
+        // V26 (ADR-0013): V17's CHECK rejected 'MOMO', so every MoMo IPN insert failed on PostgreSQL.
+        String check = jdbc.queryForObject(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_payments_gateway'",
+                String.class);
+        assertThat(check).contains("'MOMO'");
+        Integer smartLockColumn = jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.columns "
+                        + "WHERE table_name = 'rooms' AND column_name = 'smart_lock_device_id'", Integer.class);
+        assertThat(smartLockColumn).isEqualTo(1);
     }
 
     @Test

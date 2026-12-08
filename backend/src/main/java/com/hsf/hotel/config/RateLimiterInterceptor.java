@@ -44,7 +44,9 @@ public class RateLimiterInterceptor implements HandlerInterceptor {
             "/api/v1/auth/register",
             "/api/v1/auth/forgot-password",
             "/api/v1/auth/reset-password",
-            "/api/v1/auth/resend-verification"
+            "/api/v1/auth/resend-verification",
+            "/api/v1/auth/oauth/google",
+            "/api/v1/auth/oauth/apple"
     );
 
     private final Map<String, TokenBucket> buckets = new ConcurrentHashMap<>();

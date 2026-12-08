@@ -735,13 +735,26 @@ public class PaymentService {
     @Transactional
     public Payment recordUnappliedTransfer(Booking booking, BigDecimal amount, String transactionRef,
                                            String notes, String reason) {
+        return recordUnappliedTransfer(booking, amount, transactionRef,
+                Payment.PaymentGateway.SEPAY, Payment.PaymentMethod.BANK_TRANSFER, notes, reason);
+    }
+
+    /**
+     * Same as {@link #recordUnappliedTransfer(Booking, BigDecimal, String, String, String)}
+     * for any gateway (VNPay/MoMo IPN, ADR-0013): money that arrived but cannot
+     * confirm the booking is kept as a PAID payment flagged for review.
+     */
+    @Transactional
+    public Payment recordUnappliedTransfer(Booking booking, BigDecimal amount, String transactionRef,
+                                           Payment.PaymentGateway gateway, Payment.PaymentMethod method,
+                                           String notes, String reason) {
         Payment existing = paymentRepository.findByTransactionRef(transactionRef).orElse(null);
         if (existing != null) {
             return existing;
         }
-        Payment payment = new Payment(booking, amount, Payment.PaymentMethod.BANK_TRANSFER,
+        Payment payment = new Payment(booking, amount, method,
                 Payment.PaymentStatus.PAID, transactionRef);
-        payment.setGateway(Payment.PaymentGateway.SEPAY);
+        payment.setGateway(gateway);
         payment.setCurrency("VND");
         payment.setCreatedAt(LocalDateTime.now());
         payment.setCompletedAt(LocalDateTime.now());

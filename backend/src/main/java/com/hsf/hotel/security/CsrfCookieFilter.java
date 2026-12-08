@@ -48,8 +48,13 @@ public class CsrfCookieFilter extends OncePerRequestFilter {
             "/api/v1/vouchers/validate",
             "/api/v1/vouchers/preview",
             "/api/v1/bookings/vouchers/validate",
+            // Server-to-server callbacks: provider signatures/API keys are the real auth.
+            // Every POST webhook made public in SecurityConfig must also be listed here
+            // (ProviderWebhookFilterChainTest).
             "/api/v1/payments/webhook/stripe",
-            "/api/v1/payments/webhook/sepay" // provider signatures/API keys are the real auth
+            "/api/v1/payments/webhook/sepay",
+            "/api/v1/payments/webhook/momo",
+            "/api/v1/webhooks/email/resend"
     );
 
     @Override

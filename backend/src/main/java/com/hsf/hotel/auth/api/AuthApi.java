@@ -6,6 +6,7 @@ import com.hsf.hotel.user.dto.UserSummaryDTO;
 import com.hsf.hotel.user.model.User;
 import com.hsf.hotel.security.AuditActions;
 import com.hsf.hotel.admin.service.AuditLogService;
+import com.hsf.hotel.integration.captcha.RequireCaptcha;
 import com.hsf.hotel.common.service.LoginAttemptService;
 import com.hsf.hotel.profile.service.ProfileService;
 import com.hsf.hotel.user.service.UserService;
@@ -106,6 +107,7 @@ public class AuthApi {
     }
 
     @PostMapping("/register")
+    @RequireCaptcha(action = "register")
     public ResponseEntity<ApiResponse<?>> register(@Valid @RequestBody RegisterRequest req,
                                                 HttpServletRequest request) {
         User saved = userService.registerUser(req.username, req.password, req.email, req.fullName);

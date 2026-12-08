@@ -7,12 +7,14 @@ import com.hsf.hotel.booking.model.Booking;
 import com.hsf.hotel.booking.model.BookingStatus;
 import com.hsf.hotel.booking.repository.BookingRepository;
 import com.hsf.hotel.booking.service.BookingService;
+import com.hsf.hotel.integration.ops.OpsAlertService;
 import com.hsf.hotel.payment.model.Payment;
 import com.hsf.hotel.payment.repository.PaymentRepository;
 import com.hsf.hotel.payment.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +42,12 @@ public class SepayWebhookApi {
     private final PaymentRepository paymentRepository;
     private final com.hsf.hotel.payment.service.PaymentService paymentService;
     private final String configuredApiKey;
+    private OpsAlertService opsAlertService;
+
+    @Autowired(required = false)
+    public void setOpsAlertService(OpsAlertService opsAlertService) {
+        this.opsAlertService = opsAlertService;
+    }
 
     public SepayWebhookApi(BookingRepository bookingRepository,
                            BookingService bookingService,
@@ -150,6 +158,12 @@ public class SepayWebhookApi {
                     "SePay transfer: Gateway " + payload.gateway + ", Account " + payload.accountNumber,
                     "Amount mismatch: booking total " + expectedAmount + " VND, received "
                             + payload.transferAmount + " VND; booking not confirmed");
+            if (opsAlertService != null) {
+                opsAlertService.sendAlert("SEPAY_MISMATCH",
+                        "Booking #" + bookingId + " lệch tiền SePay: cần " + expectedAmount
+                                + " VND, nhận " + payload.transferAmount + " VND (ref " + transactionRef + ")",
+                        transactionRef);
+            }
             return ResponseEntity.ok(ApiResponse.ok(Map.of(
                     "success", false,
                     "reason", "Payment amount mismatch",

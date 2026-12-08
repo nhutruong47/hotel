@@ -14,6 +14,7 @@ import {
   PromotionsPanel,
   ReviewsModerationPanel,
 } from './AdminExtendedPanels';
+import { IntegrationsPanel } from './IntegrationsPanel';
 
 type AdminDashboard = {
   totalRooms: number;
@@ -127,6 +128,7 @@ const TABS = [
   { id: 'contacts', label: 'Contacts' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'audit', label: 'Audit' },
+  { id: 'integrations', label: 'Integrations' },
   { id: 'users', label: 'Users' },
 ] as const;
 
@@ -292,6 +294,7 @@ export const AdminDashboardPage = () => {
         {tab === 'contacts' ? <ContactsPanel /> : null}
         {tab === 'analytics' ? <AnalyticsPanel /> : null}
         {tab === 'audit' ? <AuditLogsPanel /> : null}
+        {tab === 'integrations' ? <IntegrationsPanel /> : null}
 
         {tab === 'users' ? (
           <UsersPanel

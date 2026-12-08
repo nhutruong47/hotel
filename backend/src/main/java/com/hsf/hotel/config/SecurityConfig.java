@@ -48,7 +48,7 @@ public class SecurityConfig {
         // header is required for state-changing requests.
         cfg.setAllowedHeaders(List.of(
                 "Authorization", "Content-Type", "Accept", "Origin",
-                "X-Request-Id", "X-XSRF-TOKEN", "Idempotency-Key"));
+                "X-Request-Id", "X-XSRF-TOKEN", "Idempotency-Key", "X-Captcha-Token"));
         cfg.setExposedHeaders(List.of("Set-Cookie", "X-Request-Id"));
         cfg.setAllowCredentials(true);
         cfg.setMaxAge(3600L);
@@ -85,12 +85,12 @@ public class SecurityConfig {
                         .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
                                 "default-src 'self'; " +
-                                "script-src 'self' https://js.stripe.com; " +
-                                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+                                "script-src 'self' https://js.stripe.com https://challenges.cloudflare.com https://accounts.google.com https://appleid.cdn-apple.com https://maps.googleapis.com https://us-assets.i.posthog.com; " +
+                                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; " +
                                 "img-src 'self' data: blob: https:; " +
                                 "font-src 'self' data: https://fonts.gstatic.com; " +
-                                "connect-src 'self' https://api.stripe.com https://m.stripe.network https://m.stripe.com https://generativelanguage.googleapis.com; " +
-                                "frame-src https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://m.stripe.com; " +
+                                "connect-src 'self' https://api.stripe.com https://m.stripe.network https://m.stripe.com https://generativelanguage.googleapis.com https://challenges.cloudflare.com https://accounts.google.com https://us.i.posthog.com https://*.ingest.sentry.io https://maps.googleapis.com https://rsapi.goong.io; " +
+                                "frame-src https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://m.stripe.com https://challenges.cloudflare.com https://accounts.google.com; " +
                                 "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"))
                         .frameOptions(frame -> frame.deny())
                         .referrerPolicy(referrer -> referrer.policy(
@@ -103,9 +103,9 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         // Public static resources (images, CSS, JS, uploaded files)
                         .requestMatchers("/images/**", "/assets/**", "/static/**", "/uploads/**", "/*.html", "/*.js", "/*.css", "/*.ico", "/*.png", "/*.jpg", "/*.webp", "/*.woff*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/rooms", "/api/v1/rooms/**", "/api/v1/reviews/room/**", "/api/v1/blogs", "/api/v1/blogs/**", "/api/v1/health", "/api/v1/vouchers/validate", "/api/v1/vouchers/preview", "/api/v1/bookings/pricing-preview", "/api/v1/bookings/vouchers/validate", "/api/v1/promotions/**", "/api/v1/faqs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rooms", "/api/v1/rooms/**", "/api/v1/reviews/room/**", "/api/v1/blogs", "/api/v1/blogs/**", "/api/v1/health", "/api/v1/vouchers/validate", "/api/v1/vouchers/preview", "/api/v1/bookings/pricing-preview", "/api/v1/bookings/vouchers/validate", "/api/v1/promotions/**", "/api/v1/faqs/**", "/api/v1/currency/rates", "/api/v1/weather/**", "/api/v1/maps/**", "/api/v1/ota/rooms/*/calendar.ics", "/api/v1/payments/webhook/vnpay").permitAll()
                         // Public Auth endpoints
-                        .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/verify", "/api/v1/auth/resend-verification", "/api/v1/auth/session", "/api/v1/auth/logout").permitAll()
+                        .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/verify", "/api/v1/auth/resend-verification", "/api/v1/auth/session", "/api/v1/auth/logout", "/api/v1/auth/oauth/**").permitAll()
                         // Public voucher preview/validate as POST too (used by booking page)
                         .requestMatchers(HttpMethod.POST, "/api/v1/vouchers/validate", "/api/v1/vouchers/preview", "/api/v1/bookings/vouchers/validate").permitAll()
                         // Public contact form and AI concierge recommendation
@@ -113,7 +113,9 @@ public class SecurityConfig {
                         // Only provider-specific, internally authenticated webhook routes are public.
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/payments/webhook/stripe",
-                                "/api/v1/payments/webhook/sepay").permitAll()
+                                "/api/v1/payments/webhook/sepay",
+                                "/api/v1/payments/webhook/momo",
+                                "/api/v1/webhooks/email/resend").permitAll()
                         // Admin endpoints require ADMIN role (defense-in-depth even if service-layer checks are forgotten)
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("STAFF", "MANAGER", "ADMIN")
                         // User self-service endpoints must NOT require ADMIN. They

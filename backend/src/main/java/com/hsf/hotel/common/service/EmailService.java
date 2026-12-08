@@ -2,6 +2,7 @@ package com.hsf.hotel.common.service;
 import com.hsf.hotel.payment.model.Payment;
 
 import com.hsf.hotel.exception.ExternalServiceException;
+import com.hsf.hotel.integration.email.ResendEmailClient;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -44,6 +45,12 @@ public class EmailService {
     private final String fromEmail;
     private final String baseUrl;
     private final boolean emailEnabled;
+    private ResendEmailClient resendEmailClient;
+
+    @Autowired(required = false)
+    public void setResendEmailClient(ResendEmailClient resendEmailClient) {
+        this.resendEmailClient = resendEmailClient;
+    }
 
     public EmailService(
             @Autowired(required = false) JavaMailSender mailSender,
@@ -64,7 +71,7 @@ public class EmailService {
      * Check if email sending is enabled.
      */
     public boolean isEmailEnabled() {
-        return emailEnabled;
+        return emailEnabled || (resendEmailClient != null && resendEmailClient.isEnabled());
     }
 
     // ============== Account Emails ==============
@@ -440,6 +447,11 @@ public class EmailService {
     // ============== Helper Methods ==============
 
     private void sendEmail(String to, String subject, String htmlContent) {
+        if (resendEmailClient != null && resendEmailClient.isEnabled()) {
+            if (resendEmailClient.sendHtml(to, subject, htmlContent, null, null)) {
+                return;
+            }
+        }
         if (!emailEnabled) {
             log.info("[DEMO EMAIL] To: {}, Subject: {}", to, subject);
             log.debug("[DEMO EMAIL] Content:\n{}", htmlContent);

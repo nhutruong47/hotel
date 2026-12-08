@@ -48,6 +48,8 @@ public class RateLimitFilter implements Filter {
             "/api/v1/auth/forgot-password",
             "/api/v1/auth/reset-password",
             "/api/v1/auth/resend-verification",
+            "/api/v1/auth/oauth/google",
+            "/api/v1/auth/oauth/apple",
             "/api/v1/ai/recommend",
             "/api/v1/contact",
             "/api/v1/bookings"

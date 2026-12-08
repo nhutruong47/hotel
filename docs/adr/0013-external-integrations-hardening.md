@@ -1,0 +1,132 @@
+# ADR-0013: Quy tắc an toàn cho tích hợp bên ngoài (OAuth, VNPay/MoMo, khóa thông minh, OTA iCal, hóa đơn điện tử/eKYC)
+
+- **Status**: Accepted
+- **Date**: 2026-12-08
+- **Liên quan**: [ADR-0005](0005-session-auth-spring-session-redis.md), [ADR-0009](0009-business-policy-decisions.md) (Q4: đối soát tay, không auto-refund), [ADR-0010](0010-p2-schema-hardening-scope.md), [integrations-release-notes.md](../operations/integrations-release-notes.md), rủi ro R-30..R-36
+
+## Context
+
+Gói `com.hsf.hotel.integration` (Phase 1–3) thêm khoảng 20 tích hợp: lưu trữ S3, email Resend, Turnstile, Sentry, đăng nhập Google/Apple, VietQR/VNPay/MoMo, Zalo ZNS/SMS, bản đồ, tỷ giá, PostHog, đồng bộ lịch OTA (iCal), khóa thông minh TTLock, hóa đơn điện tử, eKYC, thời tiết, cảnh báo vận hành. Kèm theo là các migration V21–V25.
+
+Bản review trước khi merge (bản chụp 2026-12-08 14:10) tìm ra các lỗi chặn merge:
+
+| # | Lỗi | Hậu quả |
+|---|---|---|
+| 1 | Apple `id_token` chỉ được base64-decode, **không kiểm tra chữ ký**. Google dùng endpoint `tokeninfo`, không kiểm tra `iss`/`email_verified` | Ai cũng tự ký được token Apple mang email bất kỳ |
+| 2 | Đăng nhập OAuth **tự gắn vào tài khoản có sẵn theo email**, kể cả ADMIN | Từ lỗi 1 → chiếm quyền admin chỉ bằng một request |
+| 3 | IPN VNPay/MoMo **không so số tiền**, ghi `PAID` cả khi booking đã hết hạn hay đã hủy | Trả 1.000đ vẫn xác nhận booking 10 triệu |
+| 4 | MoMo ghi `payments.gateway = 'MOMO'`, bị CHECK `chk_payments_gateway` (V17) từ chối | Mọi IPN MoMo lỗi 500; khách trả tiền nhưng booking không được xác nhận |
+| 5 | VNPay IPN trả `{RspCode}` bọc trong envelope `ApiResponse` | VNPay không đọc được phản hồi nên gửi lại liên tục, đối soát sai |
+| 6 | TTLock gửi **id phòng** làm `lockId`; khi gọi lỗi thì tạo "PIN dự phòng" không tồn tại trên khóa; thu hồi PIN không xóa trên khóa | Khách nhận PIN không mở được cửa; PIN cũ vẫn mở cửa sau check-out |
+| 7 | Khi chưa cấu hình, các tích hợp tự **giả lập** (link thanh toán giả, PIN giả, hóa đơn giả) kể cả ở prod | Khách và lễ tân thấy dữ liệu giả như thật |
+| 8 | Đồng bộ OTA tải **URL tùy ý** do staff nhập (SSRF tới `169.254.169.254`, mạng nội bộ). Block từ OTA **không được kiểm tra** khi khách đặt phòng; block cũ không bao giờ bị xóa | Lộ metadata cloud; overbooking với Airbnb/Booking.com |
+| 9 | Webhook Resend không kiểm tra timestamp | Replay webhook cũ |
+| 10 | `OpsAlertService` dùng `@Async`, nhưng app không có `@EnableAsync` | Gửi Telegram/Slack chạy đồng bộ trên thread request (chậm hoặc treo request) |
+| 11 | Webhook MoMo và Resend được mở trong `SecurityConfig` nhưng **không được miễn CSRF** (`CsrfCookieFilter`) | Mọi callback thật bị 403: MoMo không bao giờ xác nhận được booking |
+
+## Problem
+
+Cần sửa các lỗi trên mà giữ được tính năng. Cần đặt ra quy tắc chung cho mọi tích hợp sau này: xác thực đầu vào từ bên ngoài, đối soát tiền, hành vi khi chưa cấu hình, và gọi ra URL do người dùng nhập.
+
+## Options Considered
+
+| Vấn đề | Option | Ưu | Nhược |
+|---|---|---|---|
+| Xác thực `id_token` | A. Gọi `tokeninfo` / userinfo của provider | Ít code | Mỗi lần đăng nhập một request mạng; Google khuyến cáo không dùng ở prod; Apple không có endpoint này |
+| | B. **Tự kiểm tra chữ ký JWS bằng JWKS** (Nimbus JOSE JWT, khóa được cache) | Chuẩn OIDC; dùng được cho cả Google và Apple; hoạt động offline khi khóa đã cache | Thêm dependency `nimbus-jose-jwt` |
+| | C. Spring Security OAuth2 Client (redirect flow) | Đầy đủ | Đổi cả luồng đăng nhập FE (đang dùng Google Identity Services trả `id_token`), quá rộng cho thay đổi này |
+| Gắn tài khoản | A. Tự gắn theo email cho mọi role | Tiện | Lỗi 2 |
+| | B. **Chỉ tự gắn cho USER; staff phải đăng nhập bằng mật khẩu** | Chặn chiếm quyền staff | Staff không dùng được Google/Apple (chấp nhận) |
+| | C. Không bao giờ tự gắn; bắt xác nhận qua email | An toàn nhất | Cần thêm luồng email; khách đã đăng ký sẽ không đăng nhập được bằng Google |
+| IPN sai số tiền / muộn | A. Từ chối IPN | Đơn giản | Tiền đã bị trừ thật mà hệ thống không ghi lại |
+| | B. **Ghi nhận và gắn cờ đối soát (`recordUnappliedTransfer`), không xác nhận booking** | Giống SePay (ADR-0009 Q4); không mất dấu tiền | Lễ tân phải xử lý tay |
+| Khi chưa cấu hình | A. Luôn giả lập | Demo dễ | Lỗi 7 |
+| | B. **Giả lập chỉ khi `app.integrations.sandbox-enabled=true` (mặc định ở dev/test); prod trả 503** | Dev vẫn demo được; prod không bao giờ ra dữ liệu giả | Prod phải cấu hình đủ mới dùng được tính năng |
+
+## Decision
+
+Chọn **B** cho cả bốn vấn đề, cụ thể như sau.
+
+**1. OAuth** (`OAuthTokenVerifierService`, `OAuthAuthApi`):
+- Kiểm tra chữ ký **RS256** bằng JWKS của provider (`app.oauth.google.jwks-url`, `app.oauth.apple.jwks-url`). Claims bắt buộc: `iss`, `sub`, `aud`, `exp`, `iat`. `aud` phải bằng client id. `iss` phải thuộc danh sách của provider.
+- Token `alg=none` hoặc HMAC bị từ chối.
+- Phải có `email` và `email_verified = true`, nếu không trả 401 `OAUTH_EMAIL_NOT_VERIFIED`.
+- Không tải được JWKS → 503 `OAUTH_PROVIDER_UNAVAILABLE`. Mọi lỗi token khác → 401, không lộ chi tiết lỗi.
+- Quy tắc gắn tài khoản:
+  1. Identity `(provider, sub)` đã gắn → đăng nhập vào user đó.
+  2. Email trùng **USER** → gắn. Nếu tài khoản đó chưa xác thực email thì **đổi mật khẩu ngẫu nhiên** trước khi gắn. Người đã đăng ký trước bằng email của nạn nhân (pre-hijack) không còn đăng nhập được bằng mật khẩu.
+  3. Email trùng **STAFF/MANAGER/ADMIN** → 409 `OAUTH_LINK_NOT_ALLOWED`, kèm audit log.
+  4. Tài khoản bị khóa → 403 `ACCOUNT_DISABLED`.
+  5. Chưa có tài khoản → tạo USER mới, `emailVerified = true`, mật khẩu ngẫu nhiên.
+- Tạo session giống `AuthApi`: đổi session id (chống session fixation), lưu `user` vào session.
+- Rate limit chặt cho `POST /auth/oauth/google|apple`, giống `/auth/login`.
+
+**2. IPN VNPay/MoMo** (`GatewayPaymentReconciler`, `DomesticPaymentApi`):
+- Mọi IPN đi qua cùng một hàm `reconcile` trong một transaction. Booking được khóa bằng `findByIdForUpdate`. Thứ tự xử lý:
+
+  | Điều kiện | Kết quả | VNPay `RspCode` |
+  |---|---|---|
+  | Không tìm thấy booking | `BOOKING_NOT_FOUND` | `01` |
+  | `transaction_ref` đã có | `DUPLICATE` (không ghi gì) | `02` |
+  | Số tiền ≤ 0 hoặc không parse được | `INVALID_AMOUNT` | `04` |
+  | Số tiền ≠ `total_price` | Ghi payment gắn cờ đối soát + cảnh báo `<GW>_MISMATCH` → `AMOUNT_MISMATCH` | `04` |
+  | Booking không còn `PENDING_PAYMENT` | Ghi payment gắn cờ + cảnh báo `<GW>_LATE_PAYMENT` → `NOT_PAYABLE` | `02` |
+  | Hợp lệ | Ghi payment `PAID`, `confirmPayment` → `CONFIRMED` | `00` |
+
+- Chữ ký sai: VNPay trả `97`, MoMo trả 401. Giao dịch không thành công (`vnp_ResponseCode`/`vnp_TransactionStatus` khác `00`): VNPay trả `00` (đã nhận), không ghi gì.
+- `transaction_ref` = `VNPAY-<vnp_TransactionNo>` / `MOMO-<transId>`. Ràng buộc UNIQUE sẵn có bảo đảm idempotent.
+- So sánh chữ ký bằng `MessageDigest.isEqual` (constant-time).
+- Response đúng contract của cổng thanh toán: VNPay `{"RspCode","Message"}` ở top-level, MoMo HTTP 204. Hai handler này đánh dấu `@GatewayCallback`, nên được miễn kiểm tra envelope trong `ApiContractArchitectureTest`; thiếu lý do thì test fail.
+- Tạo link thanh toán chỉ cho chủ booking hoặc staff, và chỉ khi booking đang `PENDING_PAYMENT`.
+- **V26** thêm `MOMO` vào `chk_payments_gateway`.
+
+**3. Sandbox** (`IntegrationSandboxPolicy`):
+- `app.integrations.sandbox-enabled`: mặc định `true` ở dev/test, `false` trong `application-prod.properties` (env `APP_INTEGRATIONS_SANDBOX_ENABLED`).
+- Khi tắt, tích hợp chưa cấu hình trả **503 `INTEGRATION_NOT_CONFIGURED`** thay vì giả lập. Áp dụng cho: tạo link VNPay/MoMo, cấp PIN khóa thông minh, xuất hóa đơn điện tử, eKYC.
+- Kiểm tra đặt ở caller, không đặt trong fallback của `@CircuitBreaker` (fallback bắt mọi exception). Fallback chỉ được ném lại `ApiException`.
+
+**4. Gọi ra URL do người dùng nhập** (`OutboundUrlGuard`):
+- Chỉ `https`, không có userinfo.
+- Mọi địa chỉ DNS trả về phải là IP public. Bị chặn: loopback, link-local (gồm metadata `169.254.169.254`), private, CGNAT `100.64/10`, `0/8`, `192.0.0/24`, `198.18/15`, multicast, `≥ 240/4`, `fc00::/7`, `2001:db8::/32`, và IPv4-mapped IPv6 (kiểm tra lại như IPv4).
+- Kiểm tra cả khi lưu URL lẫn **trước mỗi lần tải**. WebClient không follow redirect. Body tối đa 2 MB và phải bắt đầu bằng `BEGIN:VCALENDAR`.
+
+**5. Lịch OTA** (`OtaCalendarSyncService`):
+- Cài `ExternalOccupancyCheck`: `BookingService.isRoomAvailable` từ chối ngày đã bị OTA chặn.
+- Mỗi lần đồng bộ, block không còn trong feed bị xóa. Event có `UID` bắt đầu bằng `nhuvillas-booking-` (lịch của chính mình, OTA gửi ngược lại) bị bỏ qua. Event có `DTEND ≤ DTSTART` tính là 1 đêm.
+
+**6. Khóa thông minh** (`SmartLockService`):
+- Khóa của villa lấy từ cột mới `rooms.smart_lock_device_id` (V23). Villa chưa gán khóa → 409 `SMARTLOCK_DEVICE_MISSING`.
+- TTLock trả `errcode ≠ 0`, không có `keyboardPwdId`, hoặc lỗi mạng → 502 `SMARTLOCK_UNAVAILABLE`. **Không bao giờ tạo PIN giả.**
+- Chỉ cấp PIN khi booking `PAID` hoặc `CHECKED_IN`. API khách chỉ trả PIN `ACTIVE`.
+- Thu hồi gọi `/v3/keyboardPwd/delete` trên khóa. Xóa thất bại thì PIN giữ `ACTIVE`, để lễ tân thấy và xử lý.
+
+**7. Khác**:
+- Hóa đơn điện tử chỉ xuất cho booking `PAID`, `CHECKED_IN`, `CHECKED_OUT` hoặc `COMPLETED`.
+- Webhook Resend chỉ nhận chữ ký có timestamp lệch tối đa 300 giây.
+- Mọi webhook POST công khai phải có trong `CsrfCookieFilter.CSRF_EXEMPT_PATHS`. `ProviderWebhookFilterChainTest` gửi request qua toàn bộ filter chain để kiểm tra.
+- `OpsAlertService` gửi qua một executor riêng (một thread daemon), không chặn request.
+
+**Migration và rollback**: V21–V26 đều chỉ thêm (additive). Script rollback thủ công nằm ở `db/rollback/U21..U26`. Các script tự từ chối khi rollback sẽ làm mất dấu vết tiền hoặc để lại cửa còn mở:
+- U26 từ chối khi còn payment `MOMO`;
+- U24 từ chối khi còn hóa đơn thật `ISSUED`;
+- U23 từ chối khi còn PIN TTLock `ACTIVE`.
+
+## Consequences
+
+- Không còn đường chiếm tài khoản bằng token tự ký. Staff đăng nhập bằng mật khẩu như trước.
+- Tiền vào sai số tiền hoặc vào muộn không bao giờ tự xác nhận booking, nhưng luôn được ghi lại và có cảnh báo. Lễ tân xử lý ở màn đối soát hiện có (ADR-0009).
+- Ở prod, tính năng chưa có credentials sẽ **trả 503** thay vì chạy giả. Phải cấu hình đủ env (xem deployment guide §6) trước khi bật trên UI.
+- TTLock cần gán `rooms.smart_lock_device_id` cho từng villa trước khi dùng.
+- Booking từ OTA chặn được đặt trùng ngay sau lần đồng bộ kế tiếp (mặc định 15 phút).
+- Thêm dependency `com.nimbusds:nimbus-jose-jwt:9.37.3` (đã có bản vá CVE-2023-52428).
+
+## Trade-offs và rủi ro còn lại
+
+- **DNS rebinding**: URL được kiểm tra trước khi tải, nhưng Reactor Netty phân giải DNS lại khi kết nối. Kẻ kiểm soát DNS có thể đổi IP giữa hai lần phân giải (R-33). Chỉ staff mới tạo được lịch OTA, nên chấp nhận được. Muốn chặn hẳn cần custom resolver trả đúng IP đã kiểm tra.
+- **Apple `nonce`** chưa được kiểm tra (FE chưa gửi nonce). Token Apple bị lộ có thể dùng lại tới khi hết hạn (R-30).
+- **Cửa sổ overbooking OTA** bằng chu kỳ đồng bộ. iCal không có push (R-34).
+- UID event chỉ duy nhất trong một lịch. Hai lịch dùng trùng UID sẽ ghi đè block của nhau (hiếm gặp với Airbnb/Booking.com).
+- `modifyBooking` đổi ngày **không** cập nhật thời hạn PIN đã cấp. Lễ tân phải thu hồi rồi cấp lại (R-35).
+- Turnstile **fail-open** khi Cloudflare lỗi, để không chặn đặt phòng. Rate limit vẫn còn tác dụng.
+- `calendar.ics` export là public (OTA cần đọc). Nó chỉ chứa mã booking, ngày và số villa, không có dữ liệu khách, nhưng lộ lịch lấp đầy. Có thể thêm token bí mật vào URL sau (R-36).
+- `S3MediaStorageService` trả key/URL khác định dạng URL của local storage. Chỉ bật `STORAGE_PROVIDER=s3` sau khi kiểm tra ảnh hiển thị đúng.

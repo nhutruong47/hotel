@@ -77,6 +77,8 @@ public class BookingService {
     private final com.hsf.hotel.room.repository.VillaMaintenanceRepository maintenanceRepository;
     private final int holdMinutes;
     private final String adminEmail;
+    /** Occupancy owned by other modules, e.g. OTA iCal blocks (ADR-0013). */
+    private List<ExternalOccupancyCheck> externalOccupancyChecks = List.of();
 
     public BookingService(BookingRepository bookingRepository,
                           BookingStatusTransitionRepository transitionRepository,
@@ -97,6 +99,11 @@ public class BookingService {
         this.maintenanceRepository = maintenanceRepository;
         this.holdMinutes = holdMinutes;
         this.adminEmail = adminEmail;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExternalOccupancyChecks(List<ExternalOccupancyCheck> checks) {
+        this.externalOccupancyChecks = checks != null ? List.copyOf(checks) : List.of();
     }
 
     /* ---------------- queries ---------------- */
@@ -316,6 +323,9 @@ public class BookingService {
         if (maintenanceRepository != null) {
             boolean hasMaintenanceConflict = !maintenanceRepository.findConflictingMaintenances(room, checkIn, occupiedUntil).isEmpty();
             if (hasMaintenanceConflict) return false;
+        }
+        for (ExternalOccupancyCheck check : externalOccupancyChecks) {
+            if (check.isOccupied(room.getId(), checkIn, occupiedUntil)) return false;
         }
         return true;
     }

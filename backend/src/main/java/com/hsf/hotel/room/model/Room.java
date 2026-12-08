@@ -92,6 +92,10 @@ public class Room implements java.io.Serializable, com.hsf.hotel.common.audit.Au
     @Column(length = 10)
     private String checkOutTime = "12:00";
 
+    /** TTLock lock id for self check-in (V23, ADR-0013); null when the villa has no smart lock. */
+    @Column(name = "smart_lock_device_id", length = 128)
+    private String smartLockDeviceId;
+
     // Maps & Location
     private Double latitude;
     private Double longitude;
@@ -257,6 +261,8 @@ public class Room implements java.io.Serializable, com.hsf.hotel.common.audit.Au
     public String getCheckOutTime() { return checkOutTime; }
     public void setCheckOutTime(String checkOutTime) { this.checkOutTime = checkOutTime; }
 
+    public String getSmartLockDeviceId() { return smartLockDeviceId; }
+    public void setSmartLockDeviceId(String smartLockDeviceId) { this.smartLockDeviceId = smartLockDeviceId; }
     public Double getLatitude() { return latitude; }
     public void setLatitude(Double latitude) { this.latitude = latitude; }
     public Double getLongitude() { return longitude; }

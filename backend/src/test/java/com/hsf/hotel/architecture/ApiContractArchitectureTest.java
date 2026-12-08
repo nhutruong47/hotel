@@ -3,6 +3,7 @@ package com.hsf.hotel.architecture;
 import com.hsf.hotel.config.ApiController;
 import com.hsf.hotel.config.ApiPaths;
 import com.hsf.hotel.config.ApiResponse;
+import com.hsf.hotel.config.GatewayCallback;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.io.Resource;
@@ -71,6 +72,14 @@ class ApiContractArchitectureTest {
             return;
         }
         Type bodyType = responseType.getActualTypeArguments()[0];
+        if (method.isAnnotationPresent(GatewayCallback.class)) {
+            // Third-party callback with a provider-defined response contract.
+            if (method.getAnnotation(GatewayCallback.class).value().isBlank()) {
+                violations.add(apiClass.getSimpleName() + "." + method.getName()
+                        + " must name the external contract in @GatewayCallback");
+            }
+            return;
+        }
         if (!isEnvelope(bodyType) && !isBinary(bodyType)) {
             violations.add(apiClass.getSimpleName() + "." + method.getName()
                     + " must return ApiResponse<T>; only file downloads may bypass the envelope");

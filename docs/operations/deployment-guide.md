@@ -123,6 +123,27 @@ Realtime chạy qua `wss://<domain>/api/v1/ws` (ADR-0012). Không có service m�
 
 **Ràng buộc**: chỉ chạy **một** container backend khi realtime đang bật (R-28). Theo dõi số kết nối bằng metric `hotel_realtime_sessions`.
 
+### Tích hợp bên ngoài (ADR-0013)
+
+Ở prod, `APP_INTEGRATIONS_SANDBOX_ENABLED=false` (mặc định). Tích hợp nào chưa đủ biến môi trường sẽ trả **503 `INTEGRATION_NOT_CONFIGURED`**. Không có link thanh toán, PIN hay hóa đơn giả. Mọi biến dưới đây đã được `docker-compose.yml` chuyển vào container backend. Xem trạng thái từng tích hợp ở `GET /api/v1/admin/integrations/status` (tab Integrations trong trang admin).
+
+| Tích hợp | Biến bắt buộc | Việc cần làm ngoài `.env` |
+|---|---|---|
+| VNPay | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAY_URL=https://pay.vnpay.vn/vpcpay.html` | Khai báo IPN URL `https://<domain>/api/v1/payments/webhook/vnpay` trong cổng merchant VNPay |
+| MoMo | `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`, `MOMO_ENDPOINT` (prod: `https://payment.momo.vn/...`) | IPN URL được gửi kèm mỗi giao dịch: `APP_BASE_URL` + `/api/v1/payments/webhook/momo`, nên `APP_BASE_URL` phải là domain https public |
+| VietQR | `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME` | Đối soát vẫn qua SePay như cũ |
+| Google / Apple | `GOOGLE_OAUTH_CLIENT_ID`, `APPLE_OAUTH_CLIENT_ID` (Services ID) | Backend phải ra được `www.googleapis.com` và `appleid.apple.com` (tải JWKS). Frontend **chưa có** nút đăng nhập Google/Apple: chỉ API đã sẵn sàng |
+| Khóa thông minh | `SMARTLOCK_PROVIDER=ttlock`, `TTLOCK_CLIENT_ID`, `TTLOCK_ACCESS_TOKEN` (máy chủ ngoài EU: `TTLOCK_BASE_URL`, mặc định `https://euapi.ttlock.com`) | Gán lockId TTLock cho từng villa: `UPDATE rooms SET smart_lock_device_id = '<lockId>' WHERE id = <villa>;`. Villa chưa gán trả 409 `SMARTLOCK_DEVICE_MISSING` |
+| Hóa đơn điện tử | `EINVOICE_PROVIDER`, `EINVOICE_API_URL`, `EINVOICE_API_TOKEN` | Chỉ xuất cho booking đã thanh toán |
+| eKYC | `EKYC_PROVIDER`, `EKYC_API_KEY` | — |
+| Lịch OTA | `OTA_ICAL_SYNC_MS` (mặc định 15 phút) | URL iCal phải là `https` và trỏ ra IP public; URL nội bộ bị từ chối |
+| Email Resend | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Webhook `https://<domain>/api/v1/webhooks/email/resend`. Thiếu key thì tự dùng SMTP |
+| Lưu ảnh S3 | `STORAGE_PROVIDER=s3`, `S3_*`, `CDN_BASE_URL` | Kiểm tra ảnh upload hiển thị đúng ở staging trước khi bật ở prod |
+| Cảnh báo vận hành | `OPS_ALERT_ENABLED=true` + `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` hoặc `SLACK_WEBHOOK_URL` | Nhận cảnh báo `VNPAY_MISMATCH`, `MOMO_LATE_PAYMENT`… |
+| Turnstile | Giữ `TURNSTILE_ENABLED=false` | Frontend chưa có widget. Bật kèm secret thì mọi request đăng ký bị 403 |
+
+**Kiểm tra sau deploy**: tạo một booking thử, trả bằng VNPay/MoMo với số tiền nhỏ ở môi trường sandbox của cổng (staging). Booking phải chuyển `PAID`. Gửi lại cùng IPN thì không có payment thứ hai.
+
 ## 7. Backup và khôi phục
 
 | Hạng mục | Giá trị |

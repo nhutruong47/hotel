@@ -1,0 +1,179 @@
+package com.hsf.hotel.integration.payment;
+
+import com.hsf.hotel.booking.model.Booking;
+import com.hsf.hotel.integration.common.ExternalApiAuditService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * MoMo Payment Gateway AIO v2 (HMAC-SHA256 request signing & IPN verification).
+ */
+@Service
+public class MomoPaymentService {
+
+    private static final Logger log = LoggerFactory.getLogger(MomoPaymentService.class);
+
+    private final String partnerCode;
+    private final String accessKey;
+    private final String secretKey;
+    private final String endpoint;
+    private final String redirectUrl;
+    private final String ipnUrl;
+    private final WebClient webClient;
+    private final ExternalApiAuditService auditService;
+
+    public MomoPaymentService(
+            @Value("${app.payment.momo.partner-code:}") String partnerCode,
+            @Value("${app.payment.momo.access-key:}") String accessKey,
+            @Value("${app.payment.momo.secret-key:}") String secretKey,
+            @Value("${app.payment.momo.endpoint:https://test-payment.momo.vn/v2/gateway/api/create}") String endpoint,
+            @Value("${app.base-url:http://localhost:5173}") String baseUrl,
+            ExternalApiAuditService auditService) {
+        this.partnerCode = partnerCode;
+        this.accessKey = accessKey;
+        this.secretKey = secretKey;
+        this.endpoint = endpoint;
+        String cleanBase = baseUrl.replaceAll("/+$", "");
+        this.redirectUrl = cleanBase + "/booking/success?gateway=momo";
+        this.ipnUrl = cleanBase + "/api/v1/payments/webhook/momo";
+        this.webClient = WebClient.builder().build();
+        this.auditService = auditService;
+    }
+
+    public boolean isConfigured() {
+        return partnerCode != null && !partnerCode.isBlank()
+                && accessKey != null && !accessKey.isBlank()
+                && secretKey != null && !secretKey.isBlank();
+    }
+
+    @CircuitBreaker(name = "momoPayment", fallbackMethod = "createFallback")
+    public Map<String, Object> createPayment(Booking booking) {
+        BigDecimal amount = booking.getTotalPrice() != null ? booking.getTotalPrice() : BigDecimal.ZERO;
+        long amountLong = amount.longValue();
+        String orderId = "NV-" + booking.getId() + "-" + System.currentTimeMillis();
+        String requestId = orderId;
+        String orderInfo = "Thanh toan dat phong Nhu Villas #" + booking.getId();
+        String requestType = "captureWallet";
+        String extraData = "";
+
+        if (!isConfigured()) {
+            return Map.of(
+                    "configured", false,
+                    "gateway", "MOMO",
+                    "orderId", orderId,
+                    "payUrl", redirectUrl + "&mock=true&bookingId=" + booking.getId()
+            );
+        }
+
+        String rawSignature = "accessKey=" + accessKey
+                + "&amount=" + amountLong
+                + "&extraData=" + extraData
+                + "&ipnUrl=" + ipnUrl
+                + "&orderId=" + orderId
+                + "&orderInfo=" + orderInfo
+                + "&partnerCode=" + partnerCode
+                + "&redirectUrl=" + redirectUrl
+                + "&requestId=" + requestId
+                + "&requestType=" + requestType;
+
+        String signature = hmacSha256(secretKey, rawSignature);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("partnerCode", partnerCode);
+        body.put("accessKey", accessKey);
+        body.put("requestId", requestId);
+        body.put("amount", amountLong);
+        body.put("orderId", orderId);
+        body.put("orderInfo", orderInfo);
+        body.put("redirectUrl", redirectUrl);
+        body.put("ipnUrl", ipnUrl);
+        body.put("extraData", extraData);
+        body.put("requestType", requestType);
+        body.put("signature", signature);
+        body.put("lang", "vi");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> resp = webClient.post()
+                .uri(endpoint)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .retrieve()
+                .bodyToMono(Map.class)
+                .timeout(Duration.ofSeconds(10))
+                .block();
+
+        auditService.record("MOMO", "create_payment", "OUTBOUND", "SUCCESS", 200, orderId,
+                "Created MoMo payment for booking #" + booking.getId());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("configured", true);
+        out.put("gateway", "MOMO");
+        out.put("orderId", orderId);
+        out.put("payUrl", resp != null ? resp.get("payUrl") : null);
+        out.put("qrCodeUrl", resp != null ? resp.get("qrCodeUrl") : null);
+        return out;
+    }
+
+    public boolean verifyIpnSignature(Map<String, Object> payload) {
+        if (!isConfigured() || payload == null) return false;
+        String supplied = payload.get("signature") != null ? String.valueOf(payload.get("signature")) : "";
+        if (supplied.isBlank()) return false;
+        String raw = "accessKey=" + accessKey
+                + "&amount=" + str(payload.get("amount"))
+                + "&extraData=" + str(payload.get("extraData"))
+                + "&message=" + str(payload.get("message"))
+                + "&orderId=" + str(payload.get("orderId"))
+                + "&orderInfo=" + str(payload.get("orderInfo"))
+                + "&orderType=" + str(payload.get("orderType"))
+                + "&partnerCode=" + str(payload.get("partnerCode"))
+                + "&payType=" + str(payload.get("payType"))
+                + "&requestId=" + str(payload.get("requestId"))
+                + "&responseTime=" + str(payload.get("responseTime"))
+                + "&resultCode=" + str(payload.get("resultCode"))
+                + "&transId=" + str(payload.get("transId"));
+        String expected = hmacSha256(secretKey, raw);
+        return MessageDigest.isEqual(
+                expected.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8),
+                supplied.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @SuppressWarnings("unused")
+    private Map<String, Object> createFallback(Booking booking, Throwable ex) {
+        log.error("MoMo payment creation failed for booking #{}: {}", booking.getId(), ex.getMessage());
+        auditService.record("MOMO", "create_payment", "OUTBOUND", "FAILED", null,
+                String.valueOf(booking.getId()), ex.getMessage());
+        return Map.of("configured", true, "gateway", "MOMO", "error", "MoMo tạm thời gián đoạn");
+    }
+
+    private static String str(Object v) { return v == null ? "" : String.valueOf(v); }
+
+    static String hmacSha256(String key, String data) {
+        try {
+            Mac hmac = Mac.getInstance("HmacSHA256");
+            hmac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] bytes = hmac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("HMAC-SHA256 error", e);
+        }
+    }
+}

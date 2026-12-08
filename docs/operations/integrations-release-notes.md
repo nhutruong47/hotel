@@ -1,0 +1,108 @@
+# Release notes — Tích hợp bên ngoài
+
+- **Ngày**: 2026-12-08
+- **Quyết định**: [ADR-0013](../adr/0013-external-integrations-hardening.md)
+- **Rủi ro**: R-30..R-36 ([risk-register.md](../reports/risk-register.md))
+- **Migration**: V21–V26 (chỉ thêm), rollback thủ công `db/rollback/U21..U26`
+
+## 1. Người dùng thấy gì
+
+| Ai | Tính năng | Điều kiện để hoạt động ở prod |
+|---|---|---|
+| Khách | Trả bằng VNPay, MoMo hoặc VietQR từ trang booking. Booking chuyển `PAID` ngay khi cổng thanh toán báo thành công | Có credentials của cổng; booking đang `PENDING_PAYMENT` |
+| Khách | Nhận mã PIN mở cửa villa khi booking đã thanh toán | TTLock đã cấu hình **và** villa đã gán `smart_lock_device_id` |
+| Khách / lễ tân | Xuất hóa đơn VAT điện tử; eKYC (chụp CCCD/hộ chiếu) | Có credentials nhà cung cấp; hóa đơn chỉ xuất cho booking đã thanh toán |
+| Quản lý | Nhập URL iCal của Airbnb/Booking.com cho từng villa. Ngày OTA đã bán bị chặn khi khách đặt trực tiếp | URL `https` public |
+| Quản lý / admin | Tab **Integrations** trong admin: trạng thái từng tích hợp, nhật ký gọi API ngoài | — |
+| Mọi người | Thời tiết Đà Lạt, địa điểm gần villa, tỷ giá | API key tương ứng. Thiếu key: thời tiết dùng ước tính theo mùa, bản đồ dùng danh sách địa điểm có sẵn |
+| Khách | Đăng nhập bằng Google/Apple | **Chưa có nút ở frontend**. Chỉ API đã sẵn sàng (§3) |
+
+Tích hợp chưa cấu hình ở prod trả **503 `INTEGRATION_NOT_CONFIGURED`**. Không còn link thanh toán, PIN hay hóa đơn giả.
+
+## 2. Những gì đã sửa so với bản tích hợp ban đầu
+
+Chi tiết lý do ở ADR-0013. Tóm tắt:
+
+| Mảng | Trước | Sau |
+|---|---|---|
+| Đăng nhập Apple/Google | Token Apple không được kiểm tra chữ ký; tự gắn vào mọi tài khoản trùng email, kể cả ADMIN | Kiểm tra chữ ký RS256 qua JWKS + `iss`/`aud`/`exp` + `email_verified`; tài khoản staff không tự gắn (409); rate limit |
+| IPN VNPay/MoMo | Không so số tiền; ghi `PAID` cả khi booking đã hết hạn; MoMo lỗi 500 do CHECK DB; VNPay nhận phản hồi sai định dạng | So số tiền, khóa booking, idempotent; tiền sai/muộn được ghi nhận và gắn cờ đối soát; V26; phản hồi đúng spec VNPay/MoMo |
+| Khóa thông minh | Gửi id phòng làm lockId; lỗi thì phát PIN giả; thu hồi không xóa trên khóa | lockId thật theo villa; lỗi trả 502; thu hồi xóa PIN trên khóa |
+| Sandbox | Luôn giả lập khi thiếu cấu hình | Chỉ giả lập ở dev/test |
+| Lịch OTA | Tải URL bất kỳ (SSRF); block OTA không chặn đặt phòng; block cũ không bị xóa | Chặn URL nội bộ; block chặn đặt phòng; đồng bộ dọn block đã hủy |
+| Webhook MoMo / Resend | Bị bộ lọc CSRF chặn (403) với mọi callback thật; Resend không kiểm tra thời gian | Miễn CSRF (xác thực bằng chữ ký); Resend lệch tối đa 5 phút |
+| Cảnh báo vận hành | `@Async` không có tác dụng: gửi đồng bộ trên request | Executor riêng |
+| Deploy | Biến môi trường tích hợp không được chuyển vào container backend | `docker-compose.yml` chuyển đủ; `.env.prod.example` có `APP_INTEGRATIONS_SANDBOX_ENABLED=false` |
+
+## 3. API mới
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| `GET /api/v1/auth/oauth/providers` | Public | Provider nào đã cấu hình |
+| `POST /api/v1/auth/oauth/google`, `/apple` | Public, rate limit chặt | Body `{idToken, fullName?}`. Lỗi: 401, 403 `ACCOUNT_DISABLED`, 409 `OAUTH_LINK_NOT_ALLOWED`, 503 `OAUTH_PROVIDER_UNAVAILABLE` |
+| `GET /api/v1/payments/vietqr/{bookingId}` | Chủ booking / staff | Ảnh QR chuyển khoản. Chỉ khi `PENDING_PAYMENT` |
+| `POST /api/v1/payments/vnpay/{bookingId}`, `/momo/{bookingId}` | Chủ booking / staff | Chỉ khi `PENDING_PAYMENT` (không thì 409). Trả URL thanh toán |
+| `GET /api/v1/payments/webhook/vnpay` | Public, chữ ký HMAC-SHA512 | Phản hồi `{"RspCode","Message"}`: 00/01/02/04/97 |
+| `POST /api/v1/payments/webhook/momo` | Public, chữ ký HMAC-SHA256 | 204; chữ ký sai trả 401 |
+| `GET /api/v1/smartlock/booking/{id}` | Chủ booking / staff | Chỉ trả PIN `ACTIVE` |
+| `POST /api/v1/smartlock/booking/{id}/provision`, `/revoke` | STAFF+ | Provision cần booking `PAID`/`CHECKED_IN` |
+| `GET/POST /api/v1/compliance/bookings/{id}/einvoice`, `/ekyc` | Chủ booking / staff | eKYC nhận multipart |
+| `GET /api/v1/ota/rooms/{roomId}/calendar.ics` | Public | Feed cho OTA (không có dữ liệu khách) |
+| `GET/POST /api/v1/ota/calendars`, `POST /ota/calendars/{id}/sync` | MANAGER+ | URL bị kiểm tra SSRF |
+| `GET /api/v1/admin/integrations/status`, `/audit-logs` | MANAGER+ | |
+| `GET /api/v1/weather/dalat`, `/maps/villas/{id}/nearby`, `/currency/rates` | Public | |
+| `POST /api/v1/webhooks/email/resend` | Public, chữ ký Svix | |
+
+## 4. Migration và rollback
+
+| Version | Thay đổi | Rollback |
+|---|---|---|
+| V21 | `user_oauth_identities` | `U21__oauth_identities.sql` |
+| V22 | `room_external_calendars`, `external_calendar_blocks` | `U22__ota_calendar_sync.sql` |
+| V23 | `rooms.smart_lock_device_id`, `booking_access_codes` | `U23__smart_lock_access.sql`: từ chối khi còn PIN TTLock `ACTIVE` (thu hồi trước) |
+| V24 | `booking_einvoices`, `guest_ekyc_records` | `U24__einvoice_and_ekyc.sql`: từ chối khi còn hóa đơn thật `ISSUED` |
+| V25 | `external_api_audit_logs` | `U25__integration_webhooks_log.sql` |
+| V26 | `chk_payments_gateway` thêm `MOMO` | `U26__payments_allow_momo_gateway.sql`: từ chối khi còn payment `MOMO` |
+
+Rollback chạy **theo thứ tự ngược** (U26 → U21), sau khi đã deploy lại image trước đó:
+
+```bash
+for v in 26 25 24 23 22 21; do
+  docker compose exec -T db psql -U hotel_user -d hotel -v ON_ERROR_STOP=1 \
+    -f - < backend/src/main/resources/db/rollback/U${v}__*.sql || break
+done
+```
+
+Đã kiểm chứng trên PostgreSQL 16.6: V20 → V26 → U26..U21 → V20 → áp lại V26. Ba guard dừng đúng khi có dữ liệu.
+
+## 5. Cấu hình khi deploy
+
+Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài](deployment-guide.md#tích-hợp-bên-ngoài-adr-0013). Các bước tối thiểu:
+
+1. Giữ `APP_INTEGRATIONS_SANDBOX_ENABLED=false` ở prod.
+2. Điền credentials cho tích hợp nào muốn bật. Phần còn lại để trống, tính năng đó sẽ trả 503.
+3. VNPay: khai báo IPN URL trong cổng merchant. MoMo: `APP_BASE_URL` phải là domain https public.
+4. TTLock: gán `smart_lock_device_id` cho từng villa.
+5. Giữ `TURNSTILE_ENABLED=false` cho tới khi frontend có widget.
+6. Mở tab Integrations trong admin để xác nhận trạng thái.
+
+## 6. Kiểm thử
+
+| Loại | Kết quả |
+|---|---|
+| Unit + integration (H2), toàn bộ backend | 339 test, 0 lỗi |
+| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom` |
+| PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
+| Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
+| Frontend | `tsc`, `vitest` (14), `eslint`, `next build` |
+
+**Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật. Cần chạy ở staging trước khi bật ở prod.
+
+## 7. Hạn chế đã biết và việc tiếp theo
+
+- Frontend chưa có nút đăng nhập Google/Apple và widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
+- Apple `nonce` chưa được kiểm tra (R-30). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
+- Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.
+- `guest_ekyc_records` chứa họ tên, ngày sinh, quốc tịch của khách nhưng chưa có chính sách lưu trữ/xóa. Cần bổ sung vào bảng retention ở [database-design.md](../architecture/database-design.md).
+- `S3MediaStorageService` trả key/URL khác định dạng local storage. Kiểm tra ở staging trước khi bật `STORAGE_PROVIDER=s3`.

@@ -16,6 +16,7 @@
 | [0010](0010-p2-schema-hardening-scope.md) | Phạm vi P2: siết schema tại DB (V15–V20), một track Flyway, giữ `Integer` id ở Java | Accepted | 2026-11-20 |
 | [0011](0011-observability-stack.md) | Observability: Prometheus + Alertmanager + Grafana self-host, log JSON ra stdout, backup có metric | Accepted | 2026-11-20 |
 | [0012](0012-realtime-websocket-stomp.md) | Realtime: STOMP qua WebSocket `/api/v1/ws`, broker in-memory, xác thực bằng session, đẩy sau commit | Accepted | 2026-12-08 |
+| [0013](0013-external-integrations-hardening.md) | Tích hợp bên ngoài: OAuth kiểm tra chữ ký JWKS, IPN VNPay/MoMo đối soát số tiền, sandbox tắt ở prod, chặn SSRF, OTA chặn đặt phòng, khóa thông minh không cấp PIN giả | Accepted | 2026-12-08 |
 
 ## Quy trình
 

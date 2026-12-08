@@ -196,6 +196,19 @@ Thứ tự đề xuất. Số version thực tế cấp phát khi triển khai. 
 > - **V17**: thêm CHECK cho `rooms` (giá ≥ 0, `minimum_stay ≥ 1`, `maximum_stay ≥ minimum_stay`, `capacity > 0`), `bookings.refund_percentage` 0..100, `vouchers.amount ≤ 100` khi là phần trăm; UNIQUE promo code dùng `UPPER(promo_code)`.
 > - Track migration H2 (`db/migration`), `db/postgresql-legacy` và các script SQL Server đã bị xóa; profile `postgres` chạy Flyway + `validate` như prod; `dev`/`test` (H2) tắt Flyway.
 
+> **Trạng thái 2026-12-08 ([ADR-0013](../adr/0013-external-integrations-hardening.md))**: các số **V21–V26 đã được dùng cho tích hợp bên ngoài**. Các hàng V21–V25 trong bảng dưới (`payment_hardening`, `booking_idempotency`, `shedlock`, `refund_bank_encryption`, `housekeeping`) vẫn là kế hoạch, và sẽ nhận số từ **V27** khi triển khai.
+>
+> | Migration | Nội dung | Rollback (`db/rollback`) |
+> |---|---|---|
+> | V21 `oauth_identities` | `user_oauth_identities(user_id, provider, provider_user_id, email)`, UNIQUE `(provider, provider_user_id)` | U21: drop bảng. User chỉ đăng nhập bằng Google/Apple phải dùng "quên mật khẩu" |
+> | V22 `ota_calendar_sync` | `room_external_calendars` (URL iCal theo villa, trạng thái đồng bộ), `external_calendar_blocks` (khoảng ngày bị OTA chặn) | U22: drop hai bảng. Block OTA thôi chặn đặt phòng |
+> | V23 `smart_lock_access` | `rooms.smart_lock_device_id`; `booking_access_codes` (PIN, hiệu lực, `ACTIVE`/`REVOKED`) | U23: **từ chối** khi còn PIN TTLock `ACTIVE` |
+> | V24 `einvoice_and_ekyc` | `booking_einvoices` (UNIQUE theo booking), `guest_ekyc_records` (họ tên, ngày sinh, quốc tịch, số giấy tờ đã che) | U24: **từ chối** khi còn hóa đơn thật `ISSUED` |
+> | V25 `integration_webhooks_log` | `external_api_audit_logs` (provider, hành động, chiều, trạng thái, HTTP status) | U25: drop bảng |
+> | V26 `payments_allow_momo_gateway` | CHECK `chk_payments_gateway` thêm `MOMO` | U26: **từ chối** khi còn payment `MOMO` |
+>
+> Kiểm chứng trên PostgreSQL 16.6: `PostgresMigrationIT` (latest = 26, Hibernate `validate`). Chạy U26→U21 đưa schema về V20, rồi áp lại V21–V26 thành công. Ba guard U26/U24/U23 dừng đúng khi có dữ liệu.
+
 | Migration | Nội dung | Loại | Preflight / rủi ro | Rollback |
 |---|---|---|---|---|
 | V15 `rooms_integrity` | `rooms.slug` UNIQUE (preflight trùng slug); `rooms.version` `SET DEFAULT 0` + backfill + `NOT NULL`; index `room_gallery_images(room_id)`, `review_photos(review_id)`, `promotion_rooms(room_id)`; port index V2/V3 còn thiếu (`payments(intent_id)` nếu chưa có, `notifications(user_id, created_at)`) | Additive | Trùng slug → dừng | Drop constraint/index |

@@ -32,6 +32,7 @@ public class Payment {
     public enum PaymentGateway {
         STRIPE("Stripe"),
         VNPAY("VNPay"),
+        MOMO("MoMo"),
         VIETQR("VietQR"),
         SEPAY("SePay"),
         MOCK("Mock Gateway");

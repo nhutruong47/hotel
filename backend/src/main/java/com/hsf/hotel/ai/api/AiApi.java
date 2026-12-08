@@ -7,6 +7,7 @@ import com.hsf.hotel.ai.model.ChatMessage;
 import com.hsf.hotel.user.model.User;
 import com.hsf.hotel.ai.repository.ChatMessageRepository;
 import com.hsf.hotel.common.service.GeminiService;
+import com.hsf.hotel.integration.captcha.RequireCaptcha;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,7 @@ public class AiApi {
     }
 
     @PostMapping("/recommend")
+    @RequireCaptcha(action = "ai_recommend")
     public ResponseEntity<ApiResponse<?>> recommend(@RequestBody Map<String, String> request, HttpSession session) {
         User user = (User) session.getAttribute("user");
         String message = request.get("message");
