@@ -23,6 +23,9 @@ import java.util.*;
 public class VnPayService {
 
     private static final DateTimeFormatter VNP_DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final ZoneId VNP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    /** VNPay's own checkout window. */
+    static final long CHECKOUT_MINUTES = 15;
 
     private final String tmnCode;
     private final String hashSecret;
@@ -59,7 +62,7 @@ public class VnPayService {
             );
         }
 
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        ZonedDateTime now = ZonedDateTime.now(VNP_ZONE);
         Map<String, String> params = new TreeMap<>();
         params.put("vnp_Version", "2.1.0");
         params.put("vnp_Command", "pay");
@@ -73,7 +76,7 @@ public class VnPayService {
         params.put("vnp_ReturnUrl", returnUrl);
         params.put("vnp_IpAddr", clientIp != null ? clientIp : "127.0.0.1");
         params.put("vnp_CreateDate", now.format(VNP_DATE_FMT));
-        params.put("vnp_ExpireDate", now.plusMinutes(15).format(VNP_DATE_FMT));
+        params.put("vnp_ExpireDate", expiry(now, booking).format(VNP_DATE_FMT));
 
         String query = buildCanonicalQuery(params);
         String secureHash = hmacSha512(hashSecret, query);
@@ -88,6 +91,20 @@ public class VnPayService {
                 "txnRef", txnRef,
                 "paymentUrl", fullUrl
         );
+    }
+
+    /**
+     * The checkout link must not outlive the booking hold: once the hold expires the room is
+     * released, and a payment after that is only recorded for manual refund (ADR-0013).
+     */
+    static ZonedDateTime expiry(ZonedDateTime now, Booking booking) {
+        ZonedDateTime window = now.plusMinutes(CHECKOUT_MINUTES);
+        if (booking.getHoldExpiresAt() == null) {
+            return window;
+        }
+        // holdExpiresAt is written with LocalDateTime.now(), i.e. in the JVM's zone.
+        ZonedDateTime hold = booking.getHoldExpiresAt().atZone(ZoneId.systemDefault()).withZoneSameInstant(VNP_ZONE);
+        return hold.isBefore(window) ? hold : window;
     }
 
     public boolean verifyIpnSignature(Map<String, String> allParams) {

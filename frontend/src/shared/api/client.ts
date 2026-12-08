@@ -244,6 +244,7 @@ export const API_PATHS = {
         vietQr: (bookingId: number | string) => `/payments/vietqr/${bookingId}`,
         vnPay: (bookingId: number | string) => `/payments/vnpay/${bookingId}`,
         momo: (bookingId: number | string) => `/payments/momo/${bookingId}`,
+        domesticMethods: '/payments/domestic/methods',
     },
     integrations: {
         currencyRates: '/currency/rates',

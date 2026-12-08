@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { formatCurrency, type BookingDraft } from './bookingUtils';
 import { useTranslation } from '../../shared/i18n/hooks';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
+import { DomesticPaymentPanel } from './DomesticPaymentPanel';
+import { GATEWAY_NAMES, parseGatewayReturn } from './domesticPayment';
 
 type BookingSuccess = BookingDraft & {
   reference: string;
@@ -27,6 +29,8 @@ type BookingDetail = {
   paymentStatus: string;
 };
 
+const PAID_STATUSES = ['PAID', 'CHECKED_IN', 'CHECKED_OUT', 'COMPLETED'];
+
 function readSuccess(): BookingSuccess | null {
   const raw = window.sessionStorage.getItem('nhu.bookingSuccess');
 
@@ -44,30 +48,43 @@ function readSuccess(): BookingSuccess | null {
 export const BookingSuccessPage = () => {
   const { t } = useTranslation();
   const params = useSearchParams();
-  const initialBooking = useMemo(() => readSuccess(), []);
-  const reference = params.get('ref') ?? initialBooking?.reference ?? 'NV-PENDING';
+  const gatewayReturn = useMemo(() => parseGatewayReturn(params), [params]);
+  const stored = useMemo(() => readSuccess(), []);
+  // Back from VNPay/MoMo the gateway reference names the booking; the tab may hold another one.
+  const bookingId = gatewayReturn?.bookingId ?? stored?.bookingId ?? null;
+  const initialBooking = stored && stored.bookingId === bookingId ? stored : null;
+  const reference = params.get('ref') ?? initialBooking?.reference ?? (bookingId ? `NV-${bookingId}` : 'NV-PENDING');
 
-  const [bookingDetail, setBookingDetail] = useState<BookingDetail | null>(null);
   const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
+  const [sawPending, setSawPending] = useState(false);
+
+  const bookingQuery = useQuery<BookingDetail>({
+    queryKey: ['booking', String(bookingId)],
+    queryFn: () => api.get<BookingDetail>(API_PATHS.bookings.booking(bookingId!)),
+    enabled: bookingId != null,
+    retry: false,
+    // Poll until the IPN / SePay webhook confirms the booking; faster right after a gateway return.
+    refetchInterval: (query) =>
+      query.state.data?.status === 'PENDING_PAYMENT' ? (gatewayReturn ? 4000 : 10_000) : false,
+  });
+  const bookingDetail = bookingQuery.data ?? null;
+  const awaitingPayment = bookingDetail?.status === 'PENDING_PAYMENT';
+  const paid = bookingDetail != null && PAID_STATUSES.includes(bookingDetail.status);
 
   useEffect(() => {
-    const id = initialBooking?.bookingId;
-    if (!id) return;
-    api.get<BookingDetail>(API_PATHS.bookings.booking(id))
-      .then((data) => setBookingDetail(data as BookingDetail))
-      .catch(() => {
-        // best-effort only; UI works even if backend is unreachable
-      });
-  }, [initialBooking?.bookingId]);
+    if (awaitingPayment) setSawPending(true);
+  }, [awaitingPayment]);
+
+  const amountDue = Number(bookingDetail?.totalPrice ?? initialBooking?.total ?? 0);
 
   const paymentMutation = useMutation<unknown, ApiError, void>({
     mutationFn: async () => {
-      if (!initialBooking?.bookingId) {
+      if (!bookingId) {
         throw new ApiError(0, 'NO_BOOKING', t('errors.somethingWentWrong'));
       }
       return api.post<unknown>(API_PATHS.payments.create, {
-        bookingId: initialBooking.bookingId,
-        amount: initialBooking.total,
+        bookingId,
+        amount: amountDue,
         method: 'BANK_TRANSFER',
         notes: 'Khách hàng thanh toán qua QR code.',
       });
@@ -75,6 +92,52 @@ export const BookingSuccessPage = () => {
     onSuccess: () => setPaymentMsg(t('booking.paymentSent')),
     onError: (err) => setPaymentMsg(err.message || t('errors.somethingWentWrong')),
   });
+
+  const gatewayName = gatewayReturn ? GATEWAY_NAMES[gatewayReturn.gateway] : '';
+  const banner = paid && (gatewayReturn || sawPending)
+    ? { tone: 'ok' as const, text: t('booking.domestic.paidConfirmed') }
+    : awaitingPayment && gatewayReturn
+      ? gatewayReturn.outcome === 'paid'
+        ? { tone: 'wait' as const, text: t('booking.domestic.returnPending').replace('{gateway}', gatewayName) }
+        : gatewayReturn.outcome === 'failed'
+          ? { tone: 'error' as const, text: t('booking.domestic.returnFailed').replace('{gateway}', gatewayName) }
+          : { tone: 'wait' as const, text: t('booking.domestic.returnSandbox') }
+      : null;
+
+  const paymentSection = bookingDetail ? (
+    <>
+      <div className="mt-6 rounded-[1.25rem] border border-brand-stone bg-brand-sand/40 p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-forest">
+          {t('booking.payment')}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-4 text-sm text-brand-ink/72">
+          <span>
+            {t('booking.paidAmount')} {formatCurrency(Number(bookingDetail.paidAmount ?? 0))} / {formatCurrency(amountDue)}
+          </span>
+          <span className="rounded-full bg-brand-forest px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-brand-white">
+            {String(bookingDetail.paymentStatus ?? 'PENDING')}
+          </span>
+        </div>
+      </div>
+
+      {awaitingPayment && bookingId ? (
+        <div className="mt-6">
+          <DomesticPaymentPanel bookingId={bookingId} onUnpayable={() => void bookingQuery.refetch()} />
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => { setPaymentMsg(null); paymentMutation.mutate(); }}
+              disabled={paymentMutation.isPending}
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-forest px-5 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white disabled:opacity-60"
+            >
+              {paymentMutation.isPending ? t('booking.sendingPayment') : t('booking.notifyPayment')}
+            </button>
+            {paymentMsg ? <span className="self-center w-full text-xs text-brand-forest mt-2">{paymentMsg}</span> : null}
+          </div>
+        </div>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <section className="min-h-screen bg-brand-forest-deep px-5 pb-24 pt-32 text-brand-paper sm:px-8 lg:px-12 lg:pt-40">
@@ -89,6 +152,22 @@ export const BookingSuccessPage = () => {
         <p className="mt-6 max-w-2xl text-base leading-8 text-brand-paper/72">
           {t('booking.successRef')} {reference}. {t('booking.successLead')}
         </p>
+
+        {banner ? (
+          <p
+            role={banner.tone === 'error' ? 'alert' : 'status'}
+            data-testid="gateway-return-banner"
+            className={`mt-8 rounded-[1.25rem] px-5 py-4 text-sm ${
+              banner.tone === 'ok'
+                ? 'bg-brand-sage/25 text-brand-white'
+                : banner.tone === 'error'
+                  ? 'bg-red-100 text-red-800'
+                  : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            {banner.text}
+          </p>
+        ) : null}
 
         {initialBooking ? (
           <div className="mt-10 rounded-[1.5rem] bg-brand-paper p-6 text-brand-ink">
@@ -122,35 +201,17 @@ export const BookingSuccessPage = () => {
               </div>
             </dl>
 
-            {bookingDetail ? (
-              <div className="mt-6 rounded-[1.25rem] border border-brand-stone bg-brand-sand/40 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-forest">
-                  {t('booking.payment')}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-4 text-sm text-brand-ink/72">
-                  <span>
-                    {t('booking.paidAmount')} {formatCurrency(Number(bookingDetail.paidAmount ?? 0))} / {formatCurrency(Number(bookingDetail.totalPrice ?? initialBooking.total))}
-                  </span>
-                  <span className="rounded-full bg-brand-forest px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-brand-white">
-                    {String(bookingDetail.paymentStatus ?? 'PENDING')}
-                  </span>
-                </div>
+            {paymentSection}
+          </div>
+        ) : bookingDetail ? (
+          <div className="mt-10 rounded-[1.5rem] bg-brand-paper p-6 text-brand-ink">
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold text-brand-charcoal">{t('booking.status')}</dt>
+                <dd className="mt-1 text-brand-ink/62">{bookingDetail.status}</dd>
               </div>
-            ) : null}
-
-            {initialBooking.bookingId ? (
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => { setPaymentMsg(null); paymentMutation.mutate(); }}
-                  disabled={paymentMutation.isPending}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-forest px-5 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white disabled:opacity-60"
-                >
-                  {paymentMutation.isPending ? t('booking.sendingPayment') : t('booking.notifyPayment')}
-                </button>
-                {paymentMsg ? <span className="self-center w-full text-xs text-brand-forest mt-2">{paymentMsg}</span> : null}
-              </div>
-            ) : null}
+            </dl>
+            {paymentSection}
           </div>
         ) : (
           <div className="mt-10 rounded-[1.5rem] bg-brand-paper p-6 text-brand-ink">

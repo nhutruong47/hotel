@@ -9,6 +9,8 @@ import { type BookingDraft } from './bookingUtils';
 import { useCheckout } from './useCheckout';
 import { useSession } from '../../shared/auth/SessionProvider';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { useDomesticMethods } from './DomesticPaymentPanel';
+import { DOMESTIC_METHOD_NAMES } from './domesticPayment';
 
 function readDraft(): BookingDraft | null {
   const raw = window.sessionStorage.getItem('nhu.bookingDraft');
@@ -49,6 +51,19 @@ export const CheckoutPage = () => {
   } = useCheckout();
 
   const isValid = guestName.trim().length >= 2 && email.includes('@') && phone.trim().length >= 8;
+
+  // "Transfer · Wallet" is paid on the next page with VietQR / VNPay / MoMo; offer it only when
+  // at least one of them works, otherwise the guest would get a hold they cannot pay.
+  const domesticMethods = useDomesticMethods();
+  const domesticNames = (domesticMethods.data ?? []).map((m) => DOMESTIC_METHOD_NAMES[m.method]).join(' · ');
+  const domesticAvailable = domesticNames.length > 0;
+
+  useEffect(() => {
+    if (!domesticAvailable && domesticMethods.isFetched && paymentMethod === 'bank-transfer') {
+      setPaymentMethod('stripe');
+      setCheckoutMode('stripe');
+    }
+  }, [domesticAvailable, domesticMethods.isFetched, paymentMethod, setCheckoutMode]);
 
   useEffect(() => {
     setDraft(readDraft());
@@ -168,9 +183,9 @@ export const CheckoutPage = () => {
             email,
             phone,
             notes,
-            paymentMethod: 'Bank Transfer',
+            paymentMethod: domesticNames || 'Bank Transfer',
             bookingId,
-            status: 'Pending Confirmation',
+            status: 'PENDING_PAYMENT',
           })
         );
         router.push(`/booking/success?ref=${reference}`);
@@ -276,8 +291,9 @@ export const CheckoutPage = () => {
                   </div>
                 </label>
                 
-                {/* Bank Transfer */}
-                <label className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'bank-transfer' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
+                {/* Domestic: VietQR / VNPay / MoMo, paid on the success page */}
+                {domesticAvailable ? (
+                <label data-testid="payment-option-domestic" className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'bank-transfer' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
                   <input
                     type="radio"
                     name="payment"
@@ -286,12 +302,13 @@ export const CheckoutPage = () => {
                     onChange={() => handlePaymentMethodChange('bank-transfer')}
                     className="sr-only"
                   />
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-forest/10 text-brand-forest text-sm">B</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-forest/10 text-brand-forest text-sm">VN</span>
                   <div className="flex-1">
-                    <span className="block text-sm font-medium text-brand-charcoal">Bank Transfer</span>
-                    <span className="text-xs text-brand-ink/62">Manual Confirm</span>
+                    <span className="block text-sm font-medium text-brand-charcoal">{t('booking.domestic.checkoutOption')}</span>
+                    <span className="text-xs text-brand-ink/62">{domesticNames}</span>
                   </div>
                 </label>
+                ) : null}
                 
                 {/* Mock Payment (Dev only) */}
                 <label className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'mock' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
@@ -312,16 +329,10 @@ export const CheckoutPage = () => {
               </div>
               
               {/* Payment Instructions */}
-              {paymentMethod === 'bank-transfer' && (
-                <div className="mt-4 rounded-xl bg-brand-sage/10 p-4 text-sm">
-                  <p className="font-medium text-brand-charcoal">Bank Transfer Instructions:</p>
-                  <p className="mt-2 text-brand-ink/72">
-                    Please transfer to account: <strong>1234567890</strong><br />
-                    Bank: Vietcombank<br />
-                    Name: Nhu Villas Hotel<br />
-                    <span className="text-brand-amber">* Please include booking reference in transfer note</span>
-                  </p>
-                </div>
+              {paymentMethod === 'bank-transfer' && domesticAvailable && (
+                <p className="mt-4 rounded-xl bg-brand-sage/10 p-4 text-sm text-brand-ink/72">
+                  {t('booking.domestic.checkoutHint').replace('{methods}', domesticNames)}
+                </p>
               )}
               
               {paymentMethod === 'mock' && (
@@ -402,8 +413,8 @@ export const CheckoutPage = () => {
               )}
               {paymentMethod === 'bank-transfer' && (
                 <>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-forest/10 text-brand-forest text-sm">B</span>
-                  <span className="text-xs font-medium text-brand-charcoal">Bank Transfer</span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-forest/10 text-brand-forest text-[10px]">VN</span>
+                  <span className="text-xs font-medium text-brand-charcoal">{domesticNames}</span>
                 </>
               )}
               {paymentMethod === 'mock' && (

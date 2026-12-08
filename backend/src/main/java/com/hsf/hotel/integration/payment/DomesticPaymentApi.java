@@ -8,10 +8,12 @@ import com.hsf.hotel.config.ApiResponse;
 import com.hsf.hotel.config.ErrorCodes;
 import com.hsf.hotel.config.GatewayCallback;
 import com.hsf.hotel.exception.ApiException;
+import com.hsf.hotel.exception.BusinessRuleException;
 import com.hsf.hotel.exception.ForbiddenException;
 import com.hsf.hotel.exception.ResourceNotFoundException;
 import com.hsf.hotel.integration.common.IntegrationSandboxPolicy;
 import com.hsf.hotel.payment.model.Payment;
+import com.hsf.hotel.security.ClientIpResolver;
 import com.hsf.hotel.user.model.User;
 import com.hsf.hotel.user.model.UserRole;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,9 +65,36 @@ public class DomesticPaymentApi {
         this.sandboxPolicy = sandboxPolicy;
     }
 
+    /**
+     * Domestic methods a guest can use right now, in display order. A method is listed when it is
+     * configured, or when sandbox mode lets it fall back to its mock flow ({@code sandbox: true});
+     * the prod profile therefore never offers a gateway that would answer 503.
+     */
+    @GetMapping("/domestic/methods")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> domesticMethods() {
+        List<Map<String, Object>> methods = new ArrayList<>();
+        addMethod(methods, "VIETQR", vietQrService.isConfigured());
+        addMethod(methods, "VNPAY", vnPayService.isConfigured());
+        addMethod(methods, "MOMO", momoPaymentService.isConfigured());
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(ApiResponse.ok(Map.of("methods", methods)));
+    }
+
+    private void addMethod(List<Map<String, Object>> methods, String code, boolean configured) {
+        if (configured || sandboxPolicy.isSandboxEnabled()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("method", code);
+            m.put("sandbox", !configured);
+            methods.add(m);
+        }
+    }
+
     @GetMapping("/vietqr/{bookingId}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getVietQr(
             @PathVariable Integer bookingId, HttpSession session) {
+        // Without a real account the QR would point at a placeholder account number.
+        sandboxPolicy.requireConfiguredOrSandbox(vietQrService.isConfigured(), "VietQR");
         Booking booking = loadPayableBooking(bookingId, session);
         return ResponseEntity.ok(ApiResponse.ok(vietQrService.generateQrForBooking(booking)));
     }
@@ -72,7 +104,7 @@ public class DomesticPaymentApi {
             @PathVariable Integer bookingId, HttpSession session, HttpServletRequest request) {
         sandboxPolicy.requireConfiguredOrSandbox(vnPayService.isConfigured(), "VNPay");
         Booking booking = loadPayableBooking(bookingId, session);
-        return ResponseEntity.ok(ApiResponse.ok(vnPayService.createPaymentUrl(booking, request.getRemoteAddr())));
+        return ResponseEntity.ok(ApiResponse.ok(vnPayService.createPaymentUrl(booking, ClientIpResolver.resolve(request))));
     }
 
     @PostMapping("/momo/{bookingId}")
@@ -163,7 +195,7 @@ public class DomesticPaymentApi {
         return ResponseEntity.ok(body);
     }
 
-    /** Owner (or staff) of a booking that is still waiting for payment. */
+    /** Owner (or staff) of a booking that is still waiting for payment and whose hold has not run out. */
     private Booking loadPayableBooking(Integer bookingId, HttpSession session) {
         User user = (User) session.getAttribute("user");
         if (user == null) {
@@ -178,6 +210,10 @@ public class DomesticPaymentApi {
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCodes.INVALID_BOOKING_STATE,
                     "Đơn không còn ở trạng thái chờ thanh toán");
+        }
+        // The expiry job runs periodically; until it does, an expired hold is still PENDING_PAYMENT.
+        if (booking.getHoldExpiresAt() != null && booking.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new BusinessRuleException("HOLD_EXPIRED", "Đơn giữ chỗ đã hết hạn, vui lòng đặt lại");
         }
         return booking;
     }

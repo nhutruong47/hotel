@@ -9,7 +9,7 @@
 
 | Ai | Tính năng | Điều kiện để hoạt động ở prod |
 |---|---|---|
-| Khách | Trả bằng VNPay, MoMo hoặc VietQR từ trang booking. Booking chuyển `PAID` ngay khi cổng thanh toán báo thành công | Có credentials của cổng; booking đang `PENDING_PAYMENT` |
+| Khách | Chọn **"Chuyển khoản · Ví"** ở checkout, rồi trả bằng VietQR, VNPay hoặc MoMo ngay ở trang xác nhận đặt phòng, hoặc sau đó ở trang chi tiết booking (`/account/bookings/{id}`). Booking chuyển `PAID` khi cổng thanh toán (IPN) hoặc SePay báo đã nhận tiền; trang tự cập nhật | Có credentials của cổng; booking đang `PENDING_PAYMENT` và còn hạn giữ chỗ. Cách nào chưa cấu hình thì không hiện; không còn cách nào thì checkout ẩn lựa chọn này |
 | Khách | Nhận mã PIN mở cửa villa khi booking đã thanh toán | TTLock đã cấu hình **và** villa đã gán `smart_lock_device_id` |
 | Khách / lễ tân | Xuất hóa đơn VAT điện tử; eKYC (chụp CCCD/hộ chiếu) | Có credentials nhà cung cấp; hóa đơn chỉ xuất cho booking đã thanh toán |
 | Quản lý | Nhập URL iCal của Airbnb/Booking.com cho từng villa. Ngày OTA đã bán bị chặn khi khách đặt trực tiếp | URL `https` public |
@@ -40,8 +40,9 @@ Chi tiết lý do ở ADR-0013. Tóm tắt:
 |---|---|---|
 | `GET /api/v1/auth/oauth/providers` | Public | `{google, apple, googleClientId}`. Client id của Google là thông tin công khai; frontend dùng nó để vẽ nút |
 | `POST /api/v1/auth/oauth/google`, `/apple` | Public, rate limit chặt | Body `{idToken, fullName?}`. Lỗi: 401, 403 `ACCOUNT_DISABLED`, 409 `OAUTH_LINK_NOT_ALLOWED`, 503 `OAUTH_PROVIDER_UNAVAILABLE` |
-| `GET /api/v1/payments/vietqr/{bookingId}` | Chủ booking / staff | Ảnh QR chuyển khoản. Chỉ khi `PENDING_PAYMENT` |
-| `POST /api/v1/payments/vnpay/{bookingId}`, `/momo/{bookingId}` | Chủ booking / staff | Chỉ khi `PENDING_PAYMENT` (không thì 409). Trả URL thanh toán |
+| `GET /api/v1/payments/domestic/methods` | Đăng nhập | `{methods: [{method: VIETQR, VNPAY hoặc MOMO, sandbox}]}`: các cách trả dùng được, theo thứ tự hiển thị |
+| `GET /api/v1/payments/vietqr/{bookingId}` | Chủ booking / staff | Ảnh QR chuyển khoản. Chỉ khi `PENDING_PAYMENT` (không thì 409) và hold còn hạn (không thì 422 `HOLD_EXPIRED`). Prod chưa cấu hình: 503 |
+| `POST /api/v1/payments/vnpay/{bookingId}`, `/momo/{bookingId}` | Chủ booking / staff | Như VietQR. Trả URL thanh toán; link VNPay hết hạn cùng lúc với hold |
 | `GET /api/v1/payments/webhook/vnpay` | Public, chữ ký HMAC-SHA512 | Phản hồi `{"RspCode","Message"}`: 00/01/02/04/97 |
 | `POST /api/v1/payments/webhook/momo` | Public, chữ ký HMAC-SHA256 | 204; chữ ký sai trả 401 |
 | `GET /api/v1/smartlock/booking/{id}` | Chủ booking / staff | Chỉ trả PIN `ACTIVE` |
@@ -92,17 +93,19 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 
 | Loại | Kết quả |
 |---|---|
-| Unit + integration (H2), toàn bộ backend | 366 test, 0 lỗi |
-| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5) |
+| Unit + integration (H2), toàn bộ backend | 374 test, 0 lỗi |
+| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5). Panel thanh toán trong nước: `DomesticPaymentCheckoutTest` (8) |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
-| Frontend | `tsc`, `vitest` (46, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts` và `turnstile.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple và widget Turnstile (ADR-0013, các phần bổ sung) |
+| Frontend | `tsc`, `vitest` (56, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts`, `turnstile.test.ts` và `domesticPayment.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple, widget Turnstile và `DomesticPaymentPanel` (ADR-0013, các phần bổ sung) |
 
 **Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật (Apple cần Services ID và domain https thật). Cần chạy ở staging trước khi bật ở prod.
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- Lựa chọn **Mock** ở checkout vẫn hiện ở mọi môi trường. Nó chỉ giả lập phía trình duyệt: booking vẫn `PENDING_PAYMENT` và hết hạn như thường, nhưng trang xác nhận ghi "Confirmed". Nên ẩn ở prod.
+- Link MoMo chưa đặt hạn theo hold (VNPay đã có). Khách trả MoMo sau khi hold hết hạn thì tiền được ghi nhận để hoàn, booking không được xác nhận.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
 - Token Google chưa gắn `nonce` (R-30; token Apple đã có từ 2026-12-08). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
 - Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.

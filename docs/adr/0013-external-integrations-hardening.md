@@ -220,3 +220,43 @@ CSP (đang report-only) thêm `https://challenges.cloudflare.com` cho script, co
 - Gọi `siteverify` thật của Cloudflare bằng secret test: kết quả có `success`, `hostname` nhưng không có `action`. Đây là căn cứ cho quy tắc chấp nhận action rỗng.
 
 **Chưa thử với site key thật**: cần widget thật trên domain prod hoặc staging.
+
+## Bổ sung 2026-12-08: `DomesticPaymentPanel` trên trang booking
+
+**Bối cảnh**: backend đã có VietQR, VNPay và MoMo, nhưng khách không có chỗ nào để dùng: `DomesticPaymentPanel` chưa được gắn vào trang nào. Lựa chọn "Bank Transfer" ở checkout lại hiện một số tài khoản viết cứng (`1234567890`, Vietcombank) không phải của khách sạn. Ngoài ra:
+- `GET /payments/vietqr/{id}` không qua `IntegrationSandboxPolicy`, nên ở prod chưa cấu hình vẫn trả QR tới tài khoản `0000000000`.
+- Link VNPay sống 15 phút kể từ lúc tạo, có thể quá hạn giữ chỗ (`app.booking.hold-minutes`, mặc định 15).
+
+| Vấn đề | Chọn | Lý do / phương án bỏ |
+|---|---|---|
+| Đặt panel ở đâu | Trang `/booking/success` (ngay sau khi tạo booking) và trang `/account/bookings/{id}`, chỉ khi booking đang `PENDING_PAYMENT` | Đặt trong checkout thì phải tạo booking trước khi khách bấm xác nhận. Trang chi tiết cho khách trả tiếp nếu đã rời trang |
+| Lựa chọn ở checkout | "Bank Transfer" đổi thành **"Chuyển khoản · Ví"**, kèm tên các cách trả đang dùng được (vd. `VietQR · VNPay · MoMo`). Bỏ số tài khoản giả | Giữ giá trị `bank-transfer` gửi backend; backend không dùng trường này |
+| Biết cách nào dùng được | `GET /api/v1/payments/domestic/methods` (đăng nhập; `Cache-Control: no-store`) trả `{methods: [{method, sandbox}]}`. Một cách được liệt kê khi đã cấu hình, hoặc khi sandbox bật (`sandbox: true`, panel ghi rõ "chế độ thử nghiệm"). Không còn cách nào thì checkout ẩn lựa chọn và panel không hiện | Để khách bấm rồi mới nhận 503 thì tệ hơn. Đọc `/admin/integrations/status` thì cần quyền MANAGER |
+| VietQR khi chưa cấu hình | Qua `requireConfiguredOrSandbox` như VNPay/MoMo: prod trả 503 `INTEGRATION_NOT_CONFIGURED` | Không phát QR tới tài khoản giả |
+| Hold đã hết nhưng job dọn chưa chạy | VietQR/VNPay/MoMo trả 422 `HOLD_EXPIRED` (cùng mã với `modifyBooking`). Panel báo "Thời gian giữ chỗ đã hết" và tải lại booking | Tiền trả sau khi hold hết vẫn được `GatewayPaymentReconciler` ghi nhận để hoàn, nhưng không nên mời khách trả |
+| Hạn link VNPay | `vnp_ExpireDate` = sớm hơn giữa 15 phút và `holdExpiresAt` | MoMo AIO v2 chưa đặt hạn riêng (tham số hạn đơn nằm ngoài chuỗi ký hiện tại). Trả muộn vẫn bị chặn ở reconciler |
+| IP gửi VNPay | `ClientIpResolver` | `getRemoteAddr()` sau nginx là IP của nginx |
+| Khách quay về từ cổng | Trang success đọc `gateway`, `vnp_ResponseCode`/`resultCode`, `vnp_TxnRef`/`orderId` để hiện thông báo (đang chờ xác nhận / đã hủy / thử nghiệm), rồi hỏi lại booking mỗi 4 giây tới khi IPN xác nhận | Các tham số này chỉ để hiển thị. Booking chỉ chuyển `PAID` qua IPN có chữ ký. Mã booking lấy từ tham chiếu `NV-<id>-…`, nên tab đang giữ một booking khác trong `sessionStorage` cũng không hiện nhầm |
+| Link từ backend | Chỉ chuyển trang tới URL `http(s)` | Chặn `javascript:` / `data:` nếu phản hồi cổng bị sửa |
+| Ngôn ngữ | Toàn bộ chữ trong panel theo vi/en (`booking.domestic.*`) | Bản cũ viết cứng tiếng Việt |
+
+**Kiểm thử**:
+- Backend: `DomesticPaymentCheckoutTest` (8):
+  - danh sách cách trả ở prod và sandbox;
+  - VietQR chưa cấu hình ở prod trả 503;
+  - QR mang `NV-<id>` và đúng số tiền;
+  - hold hết hạn bị từ chối;
+  - khách khác không mở được (403), chưa đăng nhập bị 401;
+  - VNPay dùng IP khách sau proxy và hết hạn cùng hold;
+  - hold dài hơn 15 phút giữ hạn 15 phút của VNPay.
+- Frontend: `domesticPayment.test.ts` (10): đọc kết quả VNPay/MoMo/sandbox, chỉ nhận mã `NV-<id>`, chặn URL không phải http(s), ánh xạ lỗi.
+- Smoke test Chromium với backend giả (23 kiểm tra):
+  - checkout hiện "Chuyển khoản · Ví" và không còn tài khoản giả;
+  - trang success hiện QR, số tài khoản, số tiền, nội dung chuyển khoản; nút sao chép;
+  - VNPay: rời sang cổng, quay về thấy "Đang chờ VNPay xác nhận", IPN xác nhận thì báo đã nhận tiền và ẩn panel;
+  - MoMo sandbox bị hủy: báo chưa hoàn tất, vẫn cho trả lại;
+  - hold hết hạn: báo lỗi, tải lại booking, ẩn panel;
+  - link `javascript:` bị chặn; giao diện tiếng Anh;
+  - không có cách trả nào: checkout ẩn lựa chọn, trang chi tiết không hiện panel.
+
+**Chưa thử với cổng thật**: sandbox VNPay/MoMo và chuyển khoản VietQR thật qua SePay cần chạy ở staging.

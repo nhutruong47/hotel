@@ -6,6 +6,7 @@ import { api, API_PATHS } from '../../shared/api/client';
 import { notFound } from 'next/navigation';
 import { useState } from 'react';
 import { ReviewForm } from './components/ReviewForm';
+import { DomesticPaymentPanel } from '../booking/DomesticPaymentPanel';
 
 function fmt(value: number | string | undefined): string {
   if (value == null) return '—';
@@ -64,9 +65,11 @@ function getStepIndex(status: string) {
 export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
   const [showReviewModal, setShowReviewModal] = useState(false);
 
-  const { data: booking, isLoading, error } = useQuery({
+  const { data: booking, isLoading, error, refetch } = useQuery({
     queryKey: ['booking', bookingId],
     queryFn: () => api.get<any>(API_PATHS.bookings.booking(bookingId)),
+    // While the guest pays (VietQR / VNPay / MoMo) the confirmation arrives by webhook.
+    refetchInterval: (query) => (query.state.data?.status === 'PENDING_PAYMENT' ? 10_000 : false),
   });
 
   const { data: timeline } = useQuery({
@@ -129,6 +132,10 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
 
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
+          {booking.status === 'PENDING_PAYMENT' && (
+            <DomesticPaymentPanel bookingId={booking.id} onUnpayable={() => void refetch()} />
+          )}
+
           {/* Timeline Section */}
           <section className="bg-brand-paper rounded-[1.5rem] p-6 sm:p-8 shadow-[0_4px_24px_rgba(32,52,43,0.05)]">
             <h2 className="text-xl font-semibold text-brand-charcoal mb-6">Status Timeline</h2>

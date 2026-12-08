@@ -30,6 +30,14 @@ export interface VietQrPayload {
     configured: boolean;
 }
 
+export type DomesticMethodCode = 'VIETQR' | 'VNPAY' | 'MOMO';
+
+/** GET /payments/domestic/methods: usable methods in display order; sandbox = mock flow, no real money. */
+export interface DomesticMethod {
+    method: DomesticMethodCode;
+    sandbox: boolean;
+}
+
 export interface FxRatesResponse {
     base: string;
     rates: Record<string, number>;
@@ -104,6 +112,8 @@ export const integrationsApi = {
     loginWithApple: (idToken: string, fullName?: string) =>
         api.post<SessionUser>(API_PATHS.auth.oauthApple, { idToken, fullName }),
 
+    getDomesticMethods: () =>
+        api.get<{ methods: DomesticMethod[] }>(API_PATHS.payments.domesticMethods).then((res) => res.methods ?? []),
     getVietQr: (bookingId: number | string) => api.get<VietQrPayload>(API_PATHS.payments.vietQr(bookingId)),
     createVnPayCheckout: (bookingId: number | string) =>
         api.post<{ configured: boolean; paymentUrl: string; txnRef: string }>(API_PATHS.payments.vnPay(bookingId)),
