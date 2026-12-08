@@ -5,12 +5,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LoggingInitializationContext;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class ObservabilityIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private ConfigurableEnvironment environment;
     @MockBean private RabbitTemplate rabbitTemplate;
 
     @Test
@@ -53,7 +57,14 @@ class ObservabilityIntegrationTest {
 
     @Test
     void jsonLogsProfileWritesStructuredJson(CapturedOutput output) {
-        // WARN: the test profile sets com.hsf.hotel to WARN.
+        // Logback is JVM-wide. A new test context skips logging set-up while another
+        // cached context is still open, so this context's json-logs profile would only
+        // apply if no other context ran first (CI failed on test order). Initialise
+        // logging from this context's environment, as a real one-context JVM does.
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        logging.cleanUp();
+        logging.initialize(new LoggingInitializationContext(environment), null, null);
+
         LoggerFactory.getLogger("com.hsf.hotel.probe").warn("json-logging-probe");
 
         String line = output.getOut().lines()
