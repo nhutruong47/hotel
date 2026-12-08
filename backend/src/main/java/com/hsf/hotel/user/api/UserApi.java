@@ -115,6 +115,7 @@ public class UserApi {
         String previousRole = user.getRole();
         user.setRole(role);
         userRepository.save(user);
+        userService.announceAccessChange(user.getId(), "role " + previousRole + " -> " + role);
         auditLogService.log(admin, AuditActions.ADMIN_USER_ROLE_CHANGE, "User", user.getId(),
                 "role " + previousRole + " -> " + role, request);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("message", "Cập nhật quyền thành công")));

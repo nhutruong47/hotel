@@ -87,6 +87,19 @@ Có yêu cầu hoàn tiền chuyển khoản đã chờ quá 3 ngày. SLA mục 
 2. Chạy backup thủ công: `dc exec backup sh -c '. /etc/backup.env && sh /ops/backup/pg-backup.sh'`.
 3. Nguyên nhân thường gặp: ổ đầy, DB không truy cập được, `BACKUP_OFFSITE_CMD` lỗi (lệnh này chạy trước khi ghi metric thành công).
 
+## Realtime không cập nhật
+
+Không có alert riêng: realtime là best-effort, dữ liệu vẫn đúng khi người dùng tải lại trang (ADR-0012).
+
+1. Đếm số kết nối đang mở: `curl -s localhost:8081/actuator/prometheus | grep hotel_realtime_sessions`, chạy trong container backend (`dc exec backend sh`). Nếu bằng 0 trong khi có người dùng đang đăng nhập, client không nối được.
+2. Kiểm tra handshake qua nginx: `dc logs nginx | grep '/api/v1/ws'`.
+   - `101`: OK.
+   - `401`: session hết hạn. Client tự hỏi lại `/auth/session`.
+   - `403`: Origin không nằm trong `APP_CORS_ALLOWED_ORIGINS`.
+   - `429`: vượt `limit_conn`/`limit_req` ở nginx.
+3. Log `StompSubProtocolHandler ... Failed to send message to MessageChannel` nghĩa là một frame bị từ chối (SUBSCRIBE sai quyền hoặc SEND). Socket đó đã bị đóng; không phải lỗi server.
+4. Nếu cần tắt ngay: đặt `APP_REALTIME_ENABLED=false` rồi `dc up -d backend`. UI vẫn hoạt động như trước khi có realtime.
+
 ## Failed deploy
 
 `deploy.sh` đã tự rollback image khi backend không đạt `healthy`. Riêng migration DB không được rollback tự động.

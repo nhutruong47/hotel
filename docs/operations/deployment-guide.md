@@ -108,6 +108,21 @@ Lưu ý: migration DB **không** tự rollback. Trước mỗi release có migra
 
 Các alert và cách xử lý được liệt kê trong [runbook.md](runbook.md).
 
+### Realtime (WebSocket)
+
+Realtime chạy qua `wss://<domain>/api/v1/ws` (ADR-0012). Không có service mới:
+- nginx có sẵn `location = /api/v1/ws` (header Upgrade, giới hạn 10 socket mỗi IP).
+- Backend dùng broker in-memory.
+
+| Biến | Mặc định | Ghi chú |
+|---|---|---|
+| `APP_CORS_ALLOWED_ORIGINS` | (bắt buộc ở prod) | Cũng là danh sách Origin được phép mở WebSocket. Phải chứa `https://<domain>` |
+| `APP_REALTIME_ENABLED` | `true` | `false` để tắt endpoint ở backend |
+| `NEXT_PUBLIC_REALTIME_ENABLED` | `true` | Build arg của frontend. `false` để client không kết nối |
+| `NEXT_PUBLIC_REALTIME_URL` | trống (cùng origin) | Chỉ đặt khi frontend và backend ở hai domain khác nhau, ví dụ `wss://api.example.com/api/v1/ws` |
+
+**Ràng buộc**: chỉ chạy **một** container backend khi realtime đang bật (R-28). Theo dõi số kết nối bằng metric `hotel_realtime_sessions`.
+
 ## 7. Backup và khôi phục
 
 | Hạng mục | Giá trị |

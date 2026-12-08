@@ -24,6 +24,7 @@ Cập nhật: 2026-11-20. Tài liệu cũ **không bị xóa**. Khi thông tin m
 | [operations/deployment-guide.md](operations/deployment-guide.md) | Triển khai VPS: compose dev/staging/prod, TLS, CI/CD, giám sát, backup |
 | [operations/runbook.md](operations/runbook.md) | Xử lý từng alert, failed deploy, khôi phục từ backup |
 | [operations/p2-release-notes.md](operations/p2-release-notes.md) | Release notes P2: migration V15–V20, preflight, checklist deploy/rollback, thay đổi profile cho developer |
+| [operations/realtime-release-notes.md](operations/realtime-release-notes.md) | Release notes realtime (ADR-0012): WebSocket `/api/v1/ws`, ai nhận gì, bảo mật, kiểm thử, việc cần kiểm tra tay sau deploy |
 | [operations/p1-release-notes.md](operations/p1-release-notes.md) | Release notes P1: thay đổi API, biến môi trường mới, checklist deploy (chuyển giá sang VND, SMTP), thay đổi người dùng thấy |
 
 ## 2. Tài liệu hiện có và trạng thái

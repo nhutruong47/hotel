@@ -15,6 +15,7 @@
 | [0009](0009-business-policy-decisions.md) | Chốt chính sách nghiệp vụ Q1–Q11 (day-use, no-show, sửa booking, đối soát, hoàn tiền thủ công, VND, VAT, lưu trữ, min/max stay) | Accepted | 2026-11-20 |
 | [0010](0010-p2-schema-hardening-scope.md) | Phạm vi P2: siết schema tại DB (V15–V20), một track Flyway, giữ `Integer` id ở Java | Accepted | 2026-11-20 |
 | [0011](0011-observability-stack.md) | Observability: Prometheus + Alertmanager + Grafana self-host, log JSON ra stdout, backup có metric | Accepted | 2026-11-20 |
+| [0012](0012-realtime-websocket-stomp.md) | Realtime: STOMP qua WebSocket `/api/v1/ws`, broker in-memory, xác thực bằng session, đẩy sau commit | Accepted | 2026-12-08 |
 
 ## Quy trình
 

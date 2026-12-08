@@ -8,8 +8,11 @@ import com.hsf.hotel.exception.ResourceNotFoundException;
 import com.hsf.hotel.user.model.User;
 import com.hsf.hotel.user.repository.UserRepository;
 import com.hsf.hotel.security.TokenHasher;
+import com.hsf.hotel.user.event.UserAccessChangedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,12 +56,27 @@ public class UserService {
     @org.springframework.beans.factory.annotation.Value("${app.auth.auto-verify-without-email:false}")
     private boolean autoVerifyWithoutEmail = false;
 
+    /** Optional (setter-injected) so unit tests can build the service with three collaborators. */
+    private ApplicationEventPublisher eventPublisher;
+
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        NotificationProducer notificationProducer) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.notificationProducer = notificationProducer;
+    }
+
+    @Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
+    /** Lets long-lived connections (realtime sockets) re-authorize after the change commits. */
+    public void announceAccessChange(Integer userId, String reason) {
+        if (eventPublisher != null && userId != null) {
+            eventPublisher.publishEvent(new UserAccessChangedEvent(userId, reason));
+        }
     }
 
     @Transactional
@@ -231,6 +249,7 @@ public class UserService {
         user.setDisabledAt(LocalDateTime.now());
         user.setDisabledReason(reason);
         userRepository.save(user);
+        announceAccessChange(user.getId(), "disabled");
         log.info("User {} disabled by {}", user.getUsername(),
                 actor != null ? actor.getUsername() : "system");
     }
@@ -243,6 +262,7 @@ public class UserService {
         user.setDisabledAt(null);
         user.setDisabledReason(null);
         userRepository.save(user);
+        announceAccessChange(user.getId(), "re-enabled");
         log.info("User {} re-enabled by {}", user.getUsername(),
                 actor != null ? actor.getUsername() : "system");
     }

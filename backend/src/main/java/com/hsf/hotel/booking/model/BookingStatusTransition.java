@@ -3,8 +3,12 @@ import com.hsf.hotel.user.model.User;
 import com.hsf.hotel.booking.model.BookingStatus;
 import com.hsf.hotel.booking.model.Booking;
 
+import com.hsf.hotel.booking.event.BookingStatusChangedEvent;
 import jakarta.persistence.*;
+import org.springframework.data.domain.DomainEvents;
+
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "booking_status_transitions", indexes = {
@@ -50,6 +54,22 @@ public class BookingStatusTransition {
         this.user = user;
         this.reason = reason;
         this.createdAt = LocalDateTime.now();
+    }
+
+    /**
+     * Published by Spring Data when this transition is saved through its repository,
+     * which every booking and payment code path does; the realtime layer relays it
+     * after commit (ADR-0012). Identifiers only, captured while the session is open.
+     */
+    @DomainEvents
+    public List<BookingStatusChangedEvent> domainEvents() {
+        if (booking == null || booking.getId() == null || toStatus == null) {
+            return List.of();
+        }
+        Integer guestUserId = booking.getUser() != null ? booking.getUser().getId() : null;
+        Integer roomId = booking.getRoom() != null ? booking.getRoom().getId() : null;
+        return List.of(new BookingStatusChangedEvent(
+                booking.getId(), guestUserId, roomId, fromStatus, toStatus, createdAt));
     }
 
     public Integer getId() {
