@@ -186,22 +186,46 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # The OCI source label links each GHCR package to this repository, which is
+      # what lets the workflow's GITHUB_TOKEN keep writing to it.
       - name: Build backend image
-        run: docker build -t hotel-backend:ci backend
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t hotel-backend:ci backend
 
       - name: Build frontend image (production flags)
-        run: docker build --build-arg NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false -t hotel-frontend:ci frontend
+        run: |
+          docker build --build-arg NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t hotel-frontend:ci frontend
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push images to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -e
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
           for app in backend frontend; do
             for tag in "${{ github.sha }}" latest; do
-              docker tag "hotel-$app:ci" "ghcr.io/$OWNER/hotel-$app:$tag"
-              docker push "ghcr.io/$OWNER/hotel-$app:$tag"
+              ref="ghcr.io/$OWNER/hotel-$app:$tag"
+              docker tag "hotel-$app:ci" "$ref"
+              if ! out="$(docker push "$ref" 2>&1)"; then
+                # Surface the registry's own message as an annotation (readable without log access).
+                msg="$(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
+                echo "::error title=GHCR push failed for $ref::$msg | Fix: repo Settings > Actions > General > Workflow permissions = Read and write; and, if the package already exists, Package settings > Manage Actions access > add repository '${{ github.event.repository.name }}' with role Write."
+                exit 1
+              fi
+              echo "pushed $ref"
             done
           done
 
