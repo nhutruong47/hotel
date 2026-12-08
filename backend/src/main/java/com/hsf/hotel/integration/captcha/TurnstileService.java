@@ -14,32 +14,55 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * Cloudflare Turnstile server-side token verifier.
- * Defaults to disabled so local dev & automated tests pass without external network calls.
+ * Cloudflare Turnstile server-side token verifier (ADR-0013).
+ *
+ * <p>Verification is on only when the flag, the secret key <em>and</em> the site key are
+ * all set: the frontend renders the widget with the site key served by
+ * {@link CaptchaConfigApi}, so the backend never demands a token the browser cannot
+ * produce. Defaults to off so local dev and automated tests need no network.</p>
  */
 @Service
 public class TurnstileService {
 
     private static final Logger log = LoggerFactory.getLogger(TurnstileService.class);
 
+    /** Cloudflare's limit; longer values are not tokens and are refused without a call. */
+    static final int MAX_TOKEN_LENGTH = 2048;
+
+    /** Cloudflare's published test secrets (always pass / always fail / already spent). */
+    private static final Pattern TEST_SECRET = Pattern.compile("[123]x0{30,}AA");
+
     private final boolean enabled;
     private final String secretKey;
+    private final String siteKey;
     private final WebClient webClient;
     private final ExternalApiAuditService auditService;
 
     public TurnstileService(
             @Value("${app.captcha.turnstile.enabled:false}") boolean enabled,
             @Value("${app.captcha.turnstile.secret-key:}") String secretKey,
+            @Value("${app.captcha.turnstile.site-key:}") String siteKey,
             @Value("${app.captcha.turnstile.verify-url:https://challenges.cloudflare.com/turnstile/v0/siteverify}") String verifyUrl,
             ExternalApiAuditService auditService) {
-        this.enabled = enabled && secretKey != null && !secretKey.isBlank();
-        this.secretKey = secretKey;
+        boolean hasSecret = secretKey != null && !secretKey.isBlank();
+        boolean hasSiteKey = siteKey != null && !siteKey.isBlank();
+        this.enabled = enabled && hasSecret && hasSiteKey;
+        this.secretKey = hasSecret ? secretKey.trim() : "";
+        this.siteKey = hasSiteKey ? siteKey.trim() : null;
         this.webClient = WebClient.builder().baseUrl(verifyUrl).build();
         this.auditService = auditService;
         if (this.enabled) {
             log.info("Cloudflare Turnstile anti-bot verification is ENABLED");
+            if (TEST_SECRET.matcher(this.secretKey).matches()) {
+                log.warn("TURNSTILE_SECRET_KEY is one of Cloudflare's public test secrets: "
+                        + "it does not stop bots. Use the real secret outside dev/staging.");
+            }
+        } else if (enabled) {
+            log.warn("TURNSTILE_ENABLED=true but {} is missing: Turnstile verification stays OFF",
+                    hasSecret ? "TURNSTILE_SITE_KEY" : "TURNSTILE_SECRET_KEY");
         }
     }
 
@@ -47,13 +70,23 @@ public class TurnstileService {
         return enabled;
     }
 
+    /** The public site key the widget needs, or {@code null} while verification is off. */
+    public String siteKey() {
+        return enabled ? siteKey : null;
+    }
+
+    /**
+     * @param action the action the widget was rendered with. A token minted for another
+     *               action is refused. Cloudflare's test keys return no action at all, so
+     *               a missing action is accepted.
+     */
     @CircuitBreaker(name = "turnstile", fallbackMethod = "verifyFallback")
     public boolean verify(String token, String remoteIp, String action) {
         if (!enabled) {
             return true;
         }
-        if (token == null || token.isBlank()) {
-            return false;
+        if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
+            return false; // not audited: junk requests must not turn into database writes
         }
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
@@ -72,10 +105,20 @@ public class TurnstileService {
                 .timeout(Duration.ofSeconds(5))
                 .block();
 
-        boolean success = result != null && Boolean.TRUE.equals(result.get("success"));
+        boolean passed = result != null && Boolean.TRUE.equals(result.get("success"));
+        Object returnedAction = result != null ? result.get("action") : null;
+        boolean actionMatches = returnedAction == null || "".equals(returnedAction) || returnedAction.equals(action);
+        boolean success = passed && actionMatches;
+        String summary;
+        if (success) {
+            summary = "Turnstile verification passed";
+        } else if (passed) {
+            summary = "Token minted for action '" + returnedAction + "'";
+        } else {
+            summary = "Turnstile verification failed: " + (result != null ? result.get("error-codes") : "empty response");
+        }
         auditService.record("TURNSTILE", "verify:" + action, "OUTBOUND",
-                success ? "SUCCESS" : "REJECTED", 200, remoteIp,
-                "Turnstile verification " + (success ? "passed" : "failed"));
+                success ? "SUCCESS" : "REJECTED", 200, remoteIp, summary);
         return success;
     }
 

@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS } from '../../shared/api/client';
 import type { ChatMessage } from './aiTypes';
 import { useTranslation } from '../../shared/i18n/hooks';
+import { captchaErrorMessage } from '../../shared/captcha/turnstile';
+import { useTurnstile } from '../../shared/captcha/useTurnstile';
 
 type SessionUser = {
   id: number;
@@ -20,7 +22,10 @@ export const AiChatWidget = () => {
   const [guestMessages, setGuestMessages] = useState<ChatMessage[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+  const isVi = lang === 'vi';
+  // The concierge endpoint is guarded by Turnstile; load it only once the chat is open.
+  const captcha = useTurnstile({ action: 'ai_recommend', lang: isVi ? 'vi' : 'en', active: isOpen });
 
   const sessionQuery = useQuery({
     queryKey: ['session'],
@@ -38,8 +43,8 @@ export const AiChatWidget = () => {
   });
 
   const chatMutation = useMutation({
-    mutationFn: (message: string) =>
-      api.post<{ response: string }>(API_PATHS.ai.recommend, { message }),
+    mutationFn: async (message: string) =>
+      api.post<{ response: string }>(API_PATHS.ai.recommend, { message }, { headers: await captcha.headers() }),
     onSuccess: (data, variables) => {
       if (isLoggedIn) {
         queryClient.invalidateQueries({ queryKey: ['ai-history'] });
@@ -177,6 +182,12 @@ export const AiChatWidget = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="border-t border-brand-ink/10 bg-brand-paper p-3">
+          <div ref={captcha.containerRef} data-testid="turnstile-ai" className={captcha.interactive ? 'mb-2' : undefined} />
+          {chatMutation.isError && !chatMutation.isPending ? (
+            <p role="alert" className="mb-2 rounded-xl bg-brand-coral/10 px-3 py-2 text-xs text-brand-coral">
+              {captchaErrorMessage(chatMutation.error, isVi) ?? t('errors.somethingWentWrong')}
+            </p>
+          ) : null}
           {activeMessages.length > 0 && (
             <div className="flex justify-center mb-2">
               <button

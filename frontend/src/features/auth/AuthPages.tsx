@@ -9,6 +9,8 @@ import { useSession, type SessionUser } from '../../shared/auth/SessionProvider'
 import { useTranslation } from '../../shared/i18n/hooks';
 import { postLoginPath } from './authFlow';
 import { SocialSignIn } from './SocialSignIn';
+import { captchaErrorMessage } from '../../shared/captcha/turnstile';
+import { useTurnstile } from '../../shared/captcha/useTurnstile';
 
 // R-13: one-click demo accounts only where explicitly enabled (local/staging).
 // The password is injected at build time and never committed to source.
@@ -564,20 +566,28 @@ export const RegisterPage = () => {
   const usernameValid = /^[a-zA-Z0-9_]{3,20}$/.test(username);
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-  const mutation = useMutation<RegisterResponse, ApiError, void>({
+  const captcha = useTurnstile({ action: 'register', lang: isVi ? 'vi' : 'en' });
+
+  const mutation = useMutation<RegisterResponse, Error, void>({
     mutationFn: async () => {
-      return api.post<RegisterResponse>(API_PATHS.auth.register, {
-        username: username.trim(),
-        email: email.trim(),
-        password,
-        fullName: fullName.trim(),
-      });
+      const headers = await captcha.headers();
+      return api.post<RegisterResponse>(
+        API_PATHS.auth.register,
+        {
+          username: username.trim(),
+          email: email.trim(),
+          password,
+          fullName: fullName.trim(),
+        },
+        { headers },
+      );
     },
     onSuccess: (data) => {
       setSuccessMsg(data.message);
       router.replace('/login?reason=verify_email');
     },
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) =>
+      setErrorMsg(captchaErrorMessage(err, isVi) ?? (err.message || t('errors.somethingWentWrong'))),
   });
 
   const canSubmit =
@@ -732,6 +742,14 @@ export const RegisterPage = () => {
           />
           <span>{t('auth.termsText').replace(/<[^>]+>/g, '')}</span>
         </label>
+
+        {/* Cloudflare Turnstile: invisible unless Cloudflare asks this visitor to tick a box.
+            Out of the grid flow until then, so it adds no gap above the button. */}
+        <div
+          ref={captcha.containerRef}
+          data-testid="turnstile-register"
+          className={captcha.interactive ? undefined : 'absolute'}
+        />
 
         {errorMsg ? (
           <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-coral" role="alert">

@@ -140,7 +140,7 @@ Realtime chạy qua `wss://<domain>/api/v1/ws` (ADR-0012). Không có service m�
 | Email Resend | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Webhook `https://<domain>/api/v1/webhooks/email/resend`. Thiếu key thì tự dùng SMTP |
 | Lưu ảnh S3 | `STORAGE_PROVIDER=s3`, `S3_*`, `CDN_BASE_URL` | Kiểm tra ảnh upload hiển thị đúng ở staging trước khi bật ở prod |
 | Cảnh báo vận hành | `OPS_ALERT_ENABLED=true` + `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` hoặc `SLACK_WEBHOOK_URL` | Nhận cảnh báo `VNPAY_MISMATCH`, `MOMO_LATE_PAYMENT`… |
-| Turnstile | Giữ `TURNSTILE_ENABLED=false` | Frontend chưa có widget. Bật kèm secret thì mọi request đăng ký bị 403 |
+| Turnstile | `TURNSTILE_ENABLED=true`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare dashboard → Turnstile → Add widget, chế độ **Managed**, Hostnames = `<domain>`. Thiếu một trong ba biến thì backend không kiểm tra (log cảnh báo). Frontend tự lấy site key qua `/captcha/config`, không cần build arg. Đăng ký và trợ lý AI cần token; khách có trình chặn quảng cáo chặn Cloudflare sẽ được nhắc tắt trình chặn |
 
 **Kiểm tra sau deploy**: tạo một booking thử, trả bằng VNPay/MoMo với số tiền nhỏ ở môi trường sandbox của cổng (staging). Booking phải chuyển `PAID`. Gửi lại cùng IPN thì không có payment thứ hai.
 

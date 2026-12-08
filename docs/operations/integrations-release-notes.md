@@ -83,7 +83,7 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 2. Điền credentials cho tích hợp nào muốn bật. Phần còn lại để trống, tính năng đó sẽ trả 503.
 3. VNPay: khai báo IPN URL trong cổng merchant. MoMo: `APP_BASE_URL` phải là domain https public.
 4. TTLock: gán `smart_lock_device_id` cho từng villa.
-5. Giữ `TURNSTILE_ENABLED=false` cho tới khi frontend có widget.
+5. Turnstile: tạo widget chế độ Managed cho domain trong Cloudflare dashboard, đặt `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ENABLED=true`. Thử đăng ký một tài khoản và gửi một câu cho trợ lý AI.
 6. Mở tab Integrations trong admin để xác nhận trạng thái.
 7. Google: trong Google Cloud Console, OAuth client loại **Web application**, thêm `https://<domain>` vào **Authorized JavaScript origins** (dev: `http://localhost` và `http://localhost:3000`). Không cần redirect URI. Thử đăng nhập bằng một tài khoản Google khách và một email trùng tài khoản staff (phải bị từ chối).
 8. Apple: tạo **Services ID**, bật Sign in with Apple, khai báo Domains = `<domain>` và Return URLs = `https://<domain>/login`. Đăng ký domain gửi email (Sign in with Apple for Email Communication) để email tới được địa chỉ ẩn `@privaterelay.appleid.com`. Thử với một Apple ID chọn "Hide My Email" và một Apple ID trùng email staff (phải bị từ chối).
@@ -92,17 +92,17 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 
 | Loại | Kết quả |
 |---|---|
-| Unit + integration (H2), toàn bộ backend | 355 test, 0 lỗi |
-| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9) |
+| Unit + integration (H2), toàn bộ backend | 366 test, 0 lỗi |
+| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5) |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
-| Frontend | `tsc`, `vitest` (38, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts` và `authFlow.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google và nút Apple (ADR-0013, các phần bổ sung) |
+| Frontend | `tsc`, `vitest` (46, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts` và `turnstile.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple và widget Turnstile (ADR-0013, các phần bổ sung) |
 
 **Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật (Apple cần Services ID và domain https thật). Cần chạy ở staging trước khi bật ở prod.
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- Frontend chưa có widget Turnstile. `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
+- `DomesticPaymentPanel` và `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
 - Token Google chưa gắn `nonce` (R-30; token Apple đã có từ 2026-12-08). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
 - Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.

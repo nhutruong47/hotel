@@ -80,7 +80,7 @@ class ExternalIntegrationsTest {
     @Test
     void turnstileBypassesSafelyWhenDisabled() {
         ExternalApiAuditService audit = Mockito.mock(ExternalApiAuditService.class);
-        TurnstileService ts = new TurnstileService(false, "", "https://challenges.cloudflare.com/turnstile/v0/siteverify", audit);
+        TurnstileService ts = new TurnstileService(false, "", "", "https://challenges.cloudflare.com/turnstile/v0/siteverify", audit);
         assertThat(ts.isEnabled()).isFalse();
         assertThat(ts.verify(null, "127.0.0.1", "register")).isTrue();
     }

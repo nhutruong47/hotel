@@ -12,6 +12,12 @@ export interface OAuthProviders {
     appleClientId: string | null;
 }
 
+/** GET /captcha/config: whether the backend enforces Turnstile, and the public site key. */
+export interface CaptchaConfig {
+    enabled: boolean;
+    siteKey: string | null;
+}
+
 export interface VietQrPayload {
     bookingId: number;
     bankId: string;
@@ -91,6 +97,7 @@ export interface IntegrationsStatusResponse {
 
 export const integrationsApi = {
     getOAuthProviders: () => api.get<OAuthProviders>(API_PATHS.auth.oauthProviders),
+    getCaptchaConfig: () => api.get<CaptchaConfig>(API_PATHS.captchaConfig),
     loginWithGoogle: (idToken: string) => api.post<SessionUser>(API_PATHS.auth.oauthGoogle, { idToken }),
     /** One-time nonce for the next Apple sign-in, bound to this browser session. */
     getOAuthNonce: () => api.post<{ nonce: string }>(API_PATHS.auth.oauthNonce),

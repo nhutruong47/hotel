@@ -127,7 +127,7 @@ Chọn **B** cho cả bốn vấn đề, cụ thể như sau.
 - **Cửa sổ overbooking OTA** bằng chu kỳ đồng bộ. iCal không có push (R-34).
 - UID event chỉ duy nhất trong một lịch. Hai lịch dùng trùng UID sẽ ghi đè block của nhau (hiếm gặp với Airbnb/Booking.com).
 - `modifyBooking` đổi ngày **không** cập nhật thời hạn PIN đã cấp. Lễ tân phải thu hồi rồi cấp lại (R-35).
-- Turnstile **fail-open** khi Cloudflare lỗi, để không chặn đặt phòng. Rate limit vẫn còn tác dụng.
+- Turnstile **fail-open** khi không gọi được Cloudflare (lỗi mạng, timeout), để không chặn đăng ký. Rate limit vẫn còn tác dụng.
 - `calendar.ics` export là public (OTA cần đọc). Nó chỉ chứa mã booking, ngày và số villa, không có dữ liệu khách, nhưng lộ lịch lấp đầy. Có thể thêm token bí mật vào URL sau (R-36).
 - `S3MediaStorageService` trả key/URL khác định dạng URL của local storage. Chỉ bật `STORAGE_PROVIDER=s3` sau khi kiểm tra ảnh hiển thị đúng.
 
@@ -183,3 +183,40 @@ CSP (đang report-only) thêm `https://appleid.cdn-apple.com` (script) và `http
   - với script Apple giả lập: `init` đúng tham số và nonce do backend cấp, popup mở ngay trong cú click, hủy popup không báo lỗi, popup bị chặn có hướng dẫn, `state` lệch bị bỏ, tài khoản nhân viên bị từ chối, nonce dùng lại bị 401, lần đầu đăng nhập gửi họ tên và tới `/account` (`?redirect=//evil.example` bị bỏ qua), nonce tự làm mới sau 9 phút.
 
 **Chưa thử với Apple ID thật**: cần Services ID thật và domain https đã khai báo, chạy ở staging.
+
+## Bổ sung 2026-12-08: widget Cloudflare Turnstile ở frontend
+
+**Bối cảnh**: backend đã kiểm tra token Turnstile cho hai endpoint gắn `@RequireCaptcha` (`POST /auth/register`, `POST /ai/recommend`), nhưng frontend chưa gửi token. Bật `TURNSTILE_ENABLED` khi đó làm mọi lượt đăng ký bị 403 (R-32).
+
+| Vấn đề | Chọn | Lý do / phương án bỏ |
+|---|---|---|
+| Khi nào backend bắt token | Chỉ khi có đủ `TURNSTILE_ENABLED=true`, `TURNSTILE_SECRET_KEY` **và** `TURNSTILE_SITE_KEY`. Thiếu một biến thì log cảnh báo và không kiểm tra | Tránh tình huống backend đòi token mà trình duyệt không có site key để tạo |
+| Site key | Backend trả qua `GET /api/v1/captcha/config` (`{enabled, siteKey}`, công khai) | Build arg `NEXT_PUBLIC_TURNSTILE_SITE_KEY` buộc build lại frontend và phải giữ hai nơi đồng bộ. Site key là công khai, secret key thì không |
+| Hiển thị | `appearance: 'interaction-only'`: phần lớn khách không thấy gì. Khách bị Cloudflare nghi ngờ mới thấy ô "Xác minh bạn là con người" ngay trên nút gửi. Ngôn ngữ theo giao diện (vi/en) | Widget luôn hiện làm rối form. Chế độ `execute` lúc bấm gửi làm mỗi lần gửi chậm thêm một vòng xác minh |
+| Token dùng một lần | Mỗi token chỉ gắn vào một request (header `X-Captcha-Token`). Sau mỗi lần dùng, widget được reset để tạo sẵn token kế tiếp. Request đến trước khi có token thì chờ, tối đa 60 giây | Chat AI gửi nhiều tin liên tiếp, mỗi tin cần token mới |
+| Gắn token với hành động | Widget gửi `action` (`register` / `ai_recommend`). Backend từ chối token Cloudflare xác nhận cho action khác. Token từ key test của Cloudflare không có `action` nên được chấp nhận | Token tạo cho chat AI không dùng được để đăng ký |
+| Lỗi | 403 mang mã **`CAPTCHA_INVALID`** (trước là `FORBIDDEN` chung). Frontend báo riêng ba trường hợp: Cloudflare từ chối token, script Cloudflare không tải được (thường do trình chặn quảng cáo), khách chưa hoàn tất ô xác minh | — |
+| Nạp script | Trang đăng ký: khi mở trang. Chat AI: chỉ khi khách mở khung chat | Chat AI có trên mọi trang, không nên tải script Cloudflare cho mọi lượt xem |
+| IP gửi Cloudflare | Lấy qua `ClientIpResolver` (theo `X-Forwarded-For` từ proxy tin cậy) | `getRemoteAddr()` sau nginx chỉ là IP của nginx |
+
+Token rỗng hoặc dài hơn 2048 ký tự bị từ chối mà không gọi Cloudflare và không ghi audit, để request rác không thành ghi DB. Khi phát hiện secret là secret test công khai của Cloudflare, backend log cảnh báo lúc khởi động.
+
+**Đánh đổi**: khi trình chặn quảng cáo chặn `challenges.cloudflare.com`, khách đó không đăng ký được bằng form mật khẩu (vẫn đăng nhập được bằng Google/Apple). Backend không phân biệt được bot với trình duyệt bị chặn script, nên frontend chỉ hướng dẫn khách tắt trình chặn. Fail-open khi chính Cloudflare lỗi vẫn giữ như cũ.
+
+CSP (đang report-only) thêm `https://challenges.cloudflare.com` cho script, connect, frame.
+
+**Cấu hình**: Cloudflare dashboard → Turnstile → Add widget, chế độ **Managed**, Hostnames = `<domain>` (thêm `localhost` nếu thử ở máy dev). Đặt `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ENABLED=true` cho backend. Có thể thử bằng cặp key test công khai của Cloudflare: site key `1x00000000000000000000AA` với secret `1x0000000000000000000000000000000AA`.
+
+**Kiểm thử**:
+- Backend: `TurnstileServiceTest` (6, Cloudflare giả lập bằng HTTP server: chỉ bật khi đủ ba biến, gửi secret và IP khách, từ chối token của action khác, nhận kết quả key test không có action, từ chối token rỗng hoặc quá dài mà không gọi Cloudflare, `/captcha/config`), `CaptchaFilterChainTest` (5, qua toàn bộ filter chain: config công khai, đăng ký thiếu token hoặc sai action bị 403 `CAPTCHA_INVALID`, token đúng đi qua, chat AI cũng cần token).
+- Frontend: `turnstile.test.ts` (8: nạp script, token chỉ dùng một lần, chờ token, hết hạn, lỗi tải script, thông báo).
+- Smoke test Chromium với **script Turnstile thật** và key test của Cloudflare, backend giả:
+  - đăng ký: widget vô hình, không thêm khoảng trống, token tới backend kèm CSRF;
+  - token bị từ chối thì báo lỗi, bấm lại lấy token mới và thành công;
+  - key buộc tương tác (`3x…`) hiện ô xác minh tiếng Việt trong form;
+  - chặn `challenges.cloudflare.com` thì báo lỗi rõ và không gửi request;
+  - Turnstile tắt thì không tải script Cloudflare và không gửi header;
+  - chat AI chỉ tải script khi mở khung chat, hai tin liên tiếp đều có token, token bị từ chối thì báo trong khung chat.
+- Gọi `siteverify` thật của Cloudflare bằng secret test: kết quả có `success`, `hostname` nhưng không có `action`. Đây là căn cứ cho quy tắc chấp nhận action rỗng.
+
+**Chưa thử với site key thật**: cần widget thật trên domain prod hoặc staging.

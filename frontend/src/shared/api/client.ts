@@ -198,6 +198,7 @@ export const API_PATHS = {
         oauthApple: '/auth/oauth/apple',
         oauthNonce: '/auth/oauth/nonce',
     },
+    captchaConfig: '/captcha/config',
     profile: '/profile',
     profilePassword: '/profile/password',
     profilePreferences: '/profile/preferences',
