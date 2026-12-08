@@ -14,6 +14,7 @@ import { getArchitecturalSpecs } from '../villas/components/SanctuaryVisualizer'
 import { useTranslation, useCurrency } from '../../shared/i18n/hooks';
 import { MagneticButton } from '../../shared/components/MagneticButton';
 import { ParallaxImage } from '../../shared/components/ParallaxImage';
+import { DalatWeatherBanner } from '../villas/DalatWeatherBanner';
 
 const villaExteriorImage = '/images/nhu-garden-pool-villa.webp';
 const villaInteriorImage = '/images/nhu-villa-interior.webp';
@@ -551,6 +552,7 @@ function LocationSection() {
               </div>
             ))}
           </dl>
+          <DalatWeatherBanner className="mt-10 max-w-xl" />
         </Reveal>
         <Reveal delay={0.15} y={32} className="rounded-[2rem] bg-brand-sand p-2 shadow-[0_24px_90px_rgba(32,52,43,0.11)]">
           <div className="relative min-h-[420px] overflow-hidden rounded-[1.55rem] bg-brand-forest-deep">

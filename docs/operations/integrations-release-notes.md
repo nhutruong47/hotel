@@ -14,7 +14,7 @@
 | Khách / lễ tân | Xuất hóa đơn VAT điện tử; eKYC (chụp CCCD/hộ chiếu) | Có credentials nhà cung cấp; hóa đơn chỉ xuất cho booking đã thanh toán |
 | Quản lý | Nhập URL iCal của Airbnb/Booking.com cho từng villa. Ngày OTA đã bán bị chặn khi khách đặt trực tiếp | URL `https` public |
 | Quản lý / admin | Tab **Integrations** trong admin: trạng thái từng tích hợp, nhật ký gọi API ngoài | — |
-| Mọi người | Thời tiết Đà Lạt, địa điểm gần villa, tỷ giá | API key tương ứng. Thiếu key: thời tiết dùng ước tính theo mùa, bản đồ dùng danh sách địa điểm có sẵn |
+| Mọi người | Thời tiết Đà Lạt (khung ở mục **Vị trí** trang chủ: nhiệt độ, độ ẩm, gợi ý hoạt động theo trời mưa/khô; vi/en), địa điểm gần villa, tỷ giá | API key tương ứng. Thiếu key: thời tiết dùng ước tính theo mùa và khung ghi rõ "Ước tính theo mùa", bản đồ dùng danh sách địa điểm có sẵn. API lỗi thì khung không hiện |
 | Khách | Nút **"Đăng nhập bằng Google"** và **"Đăng nhập bằng Apple"** ở trang `/login` và `/register`. Lần đầu dùng sẽ tạo tài khoản khách đã xác thực email (hoặc gắn vào tài khoản khách trùng email). Khách chọn ẩn email ở Apple sẽ có tài khoản riêng với địa chỉ `@privaterelay.appleid.com` | `GOOGLE_OAUTH_CLIENT_ID` + domain khai báo trong Google Cloud Console; `APPLE_OAUTH_CLIENT_ID` (Services ID) + domain và Return URL khai báo với Apple (§5). Provider nào chưa cấu hình thì nút đó không hiện |
 
 Tích hợp chưa cấu hình ở prod trả **503 `INTEGRATION_NOT_CONFIGURED`**. Không còn link thanh toán, PIN hay hóa đơn giả.
@@ -97,13 +97,12 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 | Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5). Panel thanh toán trong nước: `DomesticPaymentCheckoutTest` (8) |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
-| Frontend | `tsc`, `vitest` (56, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts`, `turnstile.test.ts` và `domesticPayment.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple, widget Turnstile và `DomesticPaymentPanel` (ADR-0013, các phần bổ sung) |
+| Frontend | `tsc`, `vitest` (61, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts`, `turnstile.test.ts`, `domesticPayment.test.ts` và `dalatWeather.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple, widget Turnstile, `DomesticPaymentPanel` và khung thời tiết trang chủ (ADR-0013, các phần bổ sung) |
 
 **Chưa kiểm thử với hệ thống thật**: sandbox VNPay/MoMo, khóa TTLock vật lý, nhà cung cấp hóa đơn điện tử và eKYC, token Google/Apple thật (Apple cần Services ID và domain https thật). Cần chạy ở staging trước khi bật ở prod.
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- `DalatWeatherBanner` đã có nhưng chưa được gắn vào trang nào.
 - Lựa chọn **Mock** ở checkout vẫn hiện ở mọi môi trường. Nó chỉ giả lập phía trình duyệt: booking vẫn `PENDING_PAYMENT` và hết hạn như thường, nhưng trang xác nhận ghi "Confirmed". Nên ẩn ở prod.
 - Link MoMo chưa đặt hạn theo hold (VNPay đã có). Khách trả MoMo sau khi hold hết hạn thì tiền được ghi nhận để hoàn, booking không được xác nhận.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
