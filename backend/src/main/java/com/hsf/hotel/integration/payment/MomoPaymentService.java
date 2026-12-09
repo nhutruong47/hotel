@@ -5,6 +5,7 @@ import com.hsf.hotel.integration.common.ExternalApiAuditService;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +29,8 @@ import java.util.Map;
 public class MomoPaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(MomoPaymentService.class);
+    /** MoMo's longest order lifetime, in minutes. */
+    static final int MAX_EXPIRE_MINUTES = 1440;
 
     private final String partnerCode;
     private final String accessKey;
@@ -36,14 +40,23 @@ public class MomoPaymentService {
     private final String ipnUrl;
     private final WebClient webClient;
     private final ExternalApiAuditService auditService;
+    private final int minExpireMinutes;
 
+    public MomoPaymentService(String partnerCode, String accessKey, String secretKey, String endpoint,
+                              String baseUrl, ExternalApiAuditService auditService) {
+        this(partnerCode, accessKey, secretKey, endpoint, baseUrl, 1, auditService);
+    }
+
+    @Autowired
     public MomoPaymentService(
             @Value("${app.payment.momo.partner-code:}") String partnerCode,
             @Value("${app.payment.momo.access-key:}") String accessKey,
             @Value("${app.payment.momo.secret-key:}") String secretKey,
             @Value("${app.payment.momo.endpoint:https://test-payment.momo.vn/v2/gateway/api/create}") String endpoint,
             @Value("${app.base-url:http://localhost:5173}") String baseUrl,
+            @Value("${app.payment.momo.min-expire-minutes:1}") int minExpireMinutes,
             ExternalApiAuditService auditService) {
+        this.minExpireMinutes = Math.max(1, Math.min(minExpireMinutes, MAX_EXPIRE_MINUTES));
         this.partnerCode = partnerCode;
         this.accessKey = accessKey;
         this.secretKey = secretKey;
@@ -106,6 +119,12 @@ public class MomoPaymentService {
         body.put("requestType", requestType);
         body.put("signature", signature);
         body.put("lang", "vi");
+        // Not part of the signature. Without it MoMo keeps the link open for its default lifetime,
+        // long after the hold has released the villa (ADR-0013).
+        Integer expireMinutes = expireMinutes(LocalDateTime.now(), booking.getHoldExpiresAt(), minExpireMinutes);
+        if (expireMinutes != null) {
+            body.put("orderExpireTime", expireMinutes);
+        }
 
         @SuppressWarnings("unchecked")
         Map<String, Object> resp = webClient.post()
@@ -117,16 +136,43 @@ public class MomoPaymentService {
                 .timeout(Duration.ofSeconds(10))
                 .block();
 
-        auditService.record("MOMO", "create_payment", "OUTBOUND", "SUCCESS", 200, orderId,
-                "Created MoMo payment for booking #" + booking.getId());
-
+        Object resultCode = resp != null ? resp.get("resultCode") : null;
+        Object payUrl = resp != null ? resp.get("payUrl") : null;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("configured", true);
         out.put("gateway", "MOMO");
         out.put("orderId", orderId);
-        out.put("payUrl", resp != null ? resp.get("payUrl") : null);
-        out.put("qrCodeUrl", resp != null ? resp.get("qrCodeUrl") : null);
+        if (!"0".equals(String.valueOf(resultCode)) || payUrl == null || String.valueOf(payUrl).isBlank()) {
+            // A business refusal (bad parameter, duplicate order...): visible in the audit log,
+            // but not an outage, so it must not trip the circuit breaker.
+            String reason = "resultCode " + resultCode + ": " + (resp != null ? resp.get("message") : "no response");
+            log.warn("MoMo refused payment {} for booking #{} ({})", orderId, booking.getId(), reason);
+            auditService.record("MOMO", "create_payment", "OUTBOUND", "FAILED", 200, orderId,
+                    "MoMo refused booking #" + booking.getId() + ", " + reason);
+            out.put("payUrl", null);
+            out.put("error", "MoMo từ chối tạo giao dịch");
+            return out;
+        }
+        auditService.record("MOMO", "create_payment", "OUTBOUND", "SUCCESS", 200, orderId,
+                "Created MoMo payment for booking #" + booking.getId()
+                        + (expireMinutes != null ? ", expires in " + expireMinutes + " min" : ""));
+        out.put("payUrl", payUrl);
+        out.put("qrCodeUrl", resp.get("qrCodeUrl"));
         return out;
+    }
+
+    /**
+     * Minutes left on the booking hold, for MoMo's {@code orderExpireTime}: rounded down so the
+     * link never outlives the hold, at least {@code floor} (MoMo's accepted minimum is not
+     * documented where we could read it; raise app.payment.momo.min-expire-minutes if MoMo
+     * refuses short lifetimes), at most a day. Null when the booking has no hold deadline.
+     */
+    static Integer expireMinutes(LocalDateTime now, LocalDateTime holdExpiresAt, int floor) {
+        if (holdExpiresAt == null) {
+            return null;
+        }
+        long minutes = Duration.between(now, holdExpiresAt).toMinutes();
+        return (int) Math.max(floor, Math.min(minutes, MAX_EXPIRE_MINUTES));
     }
 
     public boolean verifyIpnSignature(Map<String, Object> payload) {

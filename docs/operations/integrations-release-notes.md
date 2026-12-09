@@ -94,8 +94,8 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 
 | Loại | Kết quả |
 |---|---|
-| Unit + integration (H2), toàn bộ backend | 374 test, 0 lỗi |
-| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5). Panel thanh toán trong nước: `DomesticPaymentCheckoutTest` (8) |
+| Unit + integration (H2), toàn bộ backend | 379 test, 0 lỗi |
+| Test mới cho tích hợp | `OAuthTokenVerifierServiceTest` (7: token hợp lệ, ký bằng khóa khác, sai `aud`/`iss` hoặc hết hạn, email chưa xác thực, token Apple giả, `alg=none`/HMAC, provider chưa cấu hình), `OAuthAccountLinkingTest` (5), `GatewayPaymentReconcilerTest` (5), `DomesticPaymentIpnTest` (6), `ProviderWebhookFilterChainTest` (5, qua toàn bộ filter chain), `OutboundUrlGuardTest` (15), `OtaCalendarSyncHardeningTest` (4), `SmartLockTtlockTest` (6, TTLock giả lập bằng HTTP server), `ComplianceGuardsTest` (2), `ResendWebhookSignatureTest` (2), `BookingServiceTest.externalOccupancyBlocksTheRoom`. Nút Apple: `OAuthNonceStoreTest` (6), `OAuthNonceFilterChainTest` (3), thêm ca nonce trong `OAuthTokenVerifierServiceTest` (10) và `OAuthAccountLinkingTest` (9). Turnstile: `TurnstileServiceTest` (6), `CaptchaFilterChainTest` (5). Panel thanh toán trong nước: `DomesticPaymentCheckoutTest` (8). Hạn link MoMo: `MomoOrderExpiryTest` (5, MoMo giả lập bằng HTTP server) |
 | PostgreSQL 16.6 thật | 17 IT pass, gồm `PostgresMigrationIT` (V1→V26 + Hibernate validate) và `GatewayIpnPostgresIT` (MoMo xác nhận / trùng / sai số tiền) |
 | Kiến trúc | `ApiContractArchitectureTest`: handler cổng thanh toán phải có `@GatewayCallback` kèm lý do |
 | Frontend | `tsc`, `vitest` (61, gồm `googleIdentity.test.ts`, `appleIdentity.test.ts`, `authFlow.test.ts`, `turnstile.test.ts`, `domesticPayment.test.ts` và `dalatWeather.test.ts`), `eslint`, `next build`; smoke test Chromium cho nút Google, nút Apple, widget Turnstile, `DomesticPaymentPanel` và khung thời tiết trang chủ (ADR-0013, các phần bổ sung) |
@@ -104,7 +104,7 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- Link MoMo chưa đặt hạn theo hold (VNPay đã có). Khách trả MoMo sau khi hold hết hạn thì tiền được ghi nhận để hoàn, booking không được xác nhận.
+- Link MoMo hết hạn theo hold qua `orderExpireTime`. Chưa đọc được giới hạn tối thiểu MoMo chấp nhận (trang tài liệu MoMo lỗi chứng chỉ/403 lúc làm). Nếu ở sandbox MoMo từ chối thời hạn ngắn (audit `MOMO create_payment FAILED`), tăng `MOMO_MIN_EXPIRE_MINUTES` (vd. 10).
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
 - Token Google chưa gắn `nonce` (R-30; token Apple đã có từ 2026-12-08). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).
 - Đổi ngày booking không cập nhật hạn PIN (R-35): lễ tân thu hồi và cấp lại.
