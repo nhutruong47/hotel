@@ -4,6 +4,14 @@ import Link from "next/link";
 import { api, API_PATHS } from "../../../shared/api/client";
 import { useTranslation } from "../../../shared/i18n/hooks";
 import { ContentShell } from "../shared";
+import {
+  CONTACT_LIMITS,
+  contactFormProblem,
+  contactProblemText,
+  contactReceiptText,
+  type ContactProblem,
+  type ContactReceipt,
+} from "../contactForm";
 
 const CONCIERGE_PRESETS = [
   {
@@ -57,7 +65,7 @@ const CONCIERGE_PRESETS = [
 ];
 
 export const ContactPage = () => {
-  const { lang } = useTranslation();
+  const { t, lang } = useTranslation();
   const isVi = lang === "vi";
 
   const [name, setName] = useState("");
@@ -66,8 +74,8 @@ export const ContactPage = () => {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [type, setType] = useState("RESERVATION");
-  const [success, setSuccess] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<ContactReceipt | null>(null);
+  const [problem, setProblem] = useState<ContactProblem | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const applyPreset = (preset: (typeof CONCIERGE_PRESETS)[number]) => {
@@ -78,42 +86,35 @@ export const ContactPage = () => {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setSuccess(null);
+    setProblem(null);
+    setReceipt(null);
 
-    if (name.trim().length < 2 || !email.includes("@") || message.trim().length < 5) {
-      setErrorMsg(
-        isVi
-          ? "Vui lòng điền đầy đủ Họ tên, Email hợp lệ và Nội dung yêu cầu."
-          : "Please fill in all required fields correctly."
-      );
+    const formProblem = contactFormProblem({ name, email, subject, message });
+    if (formProblem) {
+      setProblem(formProblem);
       return;
     }
 
     setSubmitting(true);
     try {
-      const result = await api.post<{ success: boolean; message: string; ticketId: string }>(
+      const result = await api.post<{ success: boolean; message?: string; ticketId?: string }>(
         API_PATHS.contact,
         { name, email, phone, subject, message, type }
       );
-      setSuccess(
-        `${result.message || (isVi ? "Yêu cầu đã được chuyển tới Trưởng Quản Gia" : "Request received")} (Mã phiếu: ${result.ticketId || "NV-VIP"})`
-      );
+      setReceipt({ message: result?.message ?? "", ticketId: result?.ticketId ?? "" });
       setName("");
       setEmail("");
       setPhone("");
       setSubject("");
       setMessage("");
-    } catch {
-      setErrorMsg(
-        isVi
-          ? "Không thể gửi yêu cầu lúc này. Vui lòng thử lại hoặc gọi hotline Quản gia."
-          : "Unable to send message right now. Please try again."
-      );
+    } catch (err) {
+      setProblem({ error: err });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const receiptText = receipt ? contactReceiptText(receipt, lang, t) : null;
 
   const contactTypes = [
     { value: "RESERVATION", label: isVi ? "Đặt phòng & Quản gia riêng" : "Reservation & Butler" },
@@ -145,7 +146,12 @@ export const ContactPage = () => {
               {isVi ? "Hỗ Trợ Cá Nhân Hóa 24/7" : "24/7 Private Concierge"}
             </h2>
             <div className="mt-5 space-y-3 text-sm text-brand-paper/85">
-              <p>📍 Phân khu Bán đảo Thông, Hồ Tuyền Lâm, Phường 4, Đà Lạt</p>
+              <p>
+                📍{" "}
+                {isVi
+                  ? "Phân khu Bán đảo Thông, Hồ Tuyền Lâm, Phường 4, Đà Lạt"
+                  : "Pine Peninsula, Tuyen Lam Lake, Ward 4, Da Lat, Viet Nam"}
+              </p>
               <p>📞 Hotline VIP: (0263) 388-9999</p>
               <p>✉️ Email: concierge@nhuvillas.com</p>
             </div>
@@ -162,13 +168,15 @@ export const ContactPage = () => {
               </div>
               <div className="flex justify-between">
                 <dt>{isVi ? "Đưa đón Sân bay Liên Khương" : "Airport Chauffeur"}</dt>
-                <dd className="font-medium text-brand-charcoal">Theo giờ bay thực tế</dd>
+                <dd className="font-medium text-brand-charcoal">
+                  {isVi ? "Theo giờ bay thực tế" : "Timed to your flight"}
+                </dd>
               </div>
               <div className="flex justify-between border-t border-brand-stone/50 pt-2.5">
                 <dt className="font-semibold text-brand-forest">
                   {isVi ? "Quản gia Nội khu & An ninh" : "In-Villa Butler & Security"}
                 </dt>
-                <dd className="font-semibold text-brand-forest">24/7 Trực chiến</dd>
+                <dd className="font-semibold text-brand-forest">{isVi ? "24/7 Trực chiến" : "24/7 On duty"}</dd>
               </div>
             </dl>
           </div>
@@ -222,6 +230,7 @@ export const ContactPage = () => {
               <input
                 required
                 value={name}
+                maxLength={CONTACT_LIMITS.name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={isVi ? "Nguyễn Văn A" : "Your full name"}
                 className="h-13 rounded-full border border-brand-stone bg-brand-white px-5 text-sm outline-none focus:border-brand-forest"
@@ -235,6 +244,7 @@ export const ContactPage = () => {
                 required
                 type="email"
                 value={email}
+                maxLength={CONTACT_LIMITS.email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="vip@domain.com"
                 className="h-13 rounded-full border border-brand-stone bg-brand-white px-5 text-sm outline-none focus:border-brand-forest"
@@ -250,6 +260,7 @@ export const ContactPage = () => {
               <input
                 type="tel"
                 value={phone}
+                maxLength={CONTACT_LIMITS.phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="090..."
                 className="h-13 rounded-full border border-brand-stone bg-brand-white px-5 text-sm outline-none focus:border-brand-forest"
@@ -280,6 +291,7 @@ export const ContactPage = () => {
             <input
               required
               value={subject}
+              maxLength={CONTACT_LIMITS.subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder={isVi ? "Ví dụ: Đặt xe đón sân bay / Tiệc tối kỷ niệm" : "Subject of your request"}
               className="h-13 rounded-full border border-brand-stone bg-brand-white px-5 text-sm outline-none focus:border-brand-forest"
@@ -294,6 +306,7 @@ export const ContactPage = () => {
             <textarea
               required
               minLength={5}
+              maxLength={CONTACT_LIMITS.message}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={
@@ -305,13 +318,28 @@ export const ContactPage = () => {
             />
           </label>
 
-          {errorMsg && (
-            <p className="rounded-2xl bg-brand-coral/10 px-5 py-3 text-sm text-brand-coral">{errorMsg}</p>
-          )}
-          {success && (
-            <p className="rounded-2xl bg-emerald-900/10 px-5 py-3 text-sm font-semibold text-brand-forest">
-              ✓ {success}
+          {problem && (
+            <p
+              role="alert"
+              data-testid="contact-error"
+              className="rounded-2xl bg-brand-coral/10 px-5 py-3 text-sm text-brand-coral"
+            >
+              {contactProblemText(problem, lang, t)}
             </p>
+          )}
+          {receiptText && (
+            <div
+              role="status"
+              data-testid="contact-success"
+              className="rounded-2xl bg-emerald-900/10 px-5 py-3 text-sm font-semibold text-brand-forest"
+            >
+              <p>✓ {receiptText.message}</p>
+              {receiptText.ticket && (
+                <p data-testid="contact-ticket" className="mt-1 font-medium">
+                  {receiptText.ticket}
+                </p>
+              )}
+            </div>
           )}
 
           <button

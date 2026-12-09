@@ -155,3 +155,46 @@ Mọi câu lỗi và câu thông báo trên các trang này đổi theo khi khá
 - Chạy cùng kịch bản trên bản `main` cũ: link hợp lệ bị gọi API 3 lần và báo "Link xác thực không hợp lệ hoặc đã hết hạn". Lỗi này có thật, không chỉ suy ra từ code.
 - Smoke cũ vẫn qua: Apple, Google, Turnstile (đăng ký + AI chat).
 - Chưa kiểm chứng với backend thật, email thật và Google/Apple thật.
+
+## 8. Bổ sung — trang Liên hệ (TD-55)
+
+- **Nhánh**: `feature/i18n-contact-page`
+- **Backend / schema**: không thay đổi. Chỉ frontend, không cần migration hay rollback dữ liệu.
+- **Nợ kỹ thuật**: TD-55 đã xử lý.
+
+### Khách thấy gì
+
+| Chỗ | Trước | Sau |
+|---|---|---|
+| Gửi yêu cầu thành công | Khách EN thấy câu tiếng Việt của server kèm "(Mã phiếu: TKT-…)" | "Your request has reached our Head Butler…" và dòng riêng "Ticket number: TKT-…"; khách VI giữ câu của server và "Mã phiếu: TKT-…" |
+| Server không trả mã phiếu | Hiện mã giả "NV-VIP": khách có thể đọc mã này cho quản gia nhưng không tra được | Không hiện dòng mã phiếu |
+| Gửi lỗi | Mọi lỗi (bị giới hạn tần suất, sai dữ liệu, mất mạng, lỗi server) đều thành một câu chung | Nói đúng lý do: thao tác quá nhanh, thông tin chưa hợp lệ, mất kết nối; lỗi khác vẫn gợi ý gọi hotline |
+| Tiêu đề chỉ có khoảng trắng | Gửi đi rồi server từ chối, khách thấy câu chung | Chặn ngay trên trang, nhắc điền tiêu đề |
+| Nội dung quá dài | Gửi đi rồi bị từ chối | Ô nhập dừng ở giới hạn của server (tên/email/tiêu đề 255, điện thoại 64, nội dung 5000 ký tự) |
+| Cột trái cho khách EN | Địa chỉ, "Theo giờ bay thực tế", "24/7 Trực chiến" bằng tiếng Việt | "Pine Peninsula, Tuyen Lam Lake, Ward 4, Da Lat, Viet Nam", "Timed to your flight", "24/7 On duty" |
+
+Câu xác nhận và câu lỗi đổi theo khi khách bấm VI/EN.
+
+### Thay đổi kỹ thuật
+
+- `features/content/contactForm.ts` (mới):
+  - `CONTACT_LIMITS` lấy theo `ContactRequest.java`.
+  - `contactFormProblem` kiểm tra trước khi gửi.
+  - `contactProblemText` dịch lỗi: `apiErrorMessage`, dự phòng là `content.contact.sendFailed`.
+  - `contactReceiptText` dựng câu xác nhận: `serverText` cho câu chính, khóa dịch cho nhãn mã phiếu.
+- `ContactPage.tsx` lưu lỗi và câu trả về gốc rồi dịch khi render. Hộp lỗi có `role="alert"`, hộp xác nhận có `role="status"`.
+- Khóa dịch mới: `content.contact.{fillRequired, sendFailed, sent, ticket}`.
+
+### Kiểm chứng
+
+- `tsc --noEmit`, `npm run lint`, `next build`: sạch.
+- Vitest 133/133 (thêm `contactForm.test.ts`, 15 ca), chạy ở 3 múi giờ.
+- Smoke Chromium 23/23, mock backend trả đúng câu của `ContactApi`. Các ca đã kiểm:
+  - Gửi thành công (VI): câu của server và mã phiếu; đổi sang EN thì cả hai đổi theo.
+  - Server không trả mã phiếu.
+  - Tiêu đề toàn khoảng trắng: không gọi API.
+  - Bị giới hạn tần suất (EN), đổi sang VI.
+  - Lỗi server 500 (VI).
+  - Giới hạn độ dài các ô.
+  - Trang EN không còn chữ tiếng Việt: quét toàn bộ chữ, placeholder và thuộc tính trong `main`.
+- Chưa kiểm chứng với backend thật.

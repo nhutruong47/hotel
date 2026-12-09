@@ -102,7 +102,7 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-52 | ✔ Đã xử lý | `feature/i18n-account-errors` | Hồ sơ, cài đặt, hủy đơn, form đánh giá (`/account/bookings/[id]`, `/reviews`) lưu lỗi gốc và dịch khi hiển thị qua `apiErrorMessage` (tham số `fallback` cho câu riêng của màn hình); thêm 11 mã lỗi tài khoản; `/account/profile` dịch toàn bộ; hủy đơn thất bại không còn im lặng; xóa `features/profile/ProfileSettingsPage.tsx` (không có route). Bằng chứng: `apiErrors.test.ts`, smoke trình duyệt 28/28 |
 | TD-53 | ❌ Mở | — | Bảng dịch frontend phủ toàn bộ dữ liệu seed (`villaI18n.test.ts`) |
 | TD-54 | ✔ Đã xử lý | `feature/i18n-auth-errors` | Đăng nhập, đăng ký, quên/đặt lại mật khẩu, xác thực email lưu lỗi gốc (`AuthProblem`) và dịch khi hiển thị qua `authProblemText` (captcha → Google/Apple → `apiErrorMessage`); thêm 8 mã lỗi xác thực. Sửa kèm: trang xác thực email gọi API lại sau mỗi lần render (effect phụ thuộc `t`), token dùng một lần nên khách luôn thấy "Link xác thực không hợp lệ" dù đã xác thực — nay chỉ gọi một lần (`useQuery`). Bằng chứng: `authFlow.test.ts`, `apiErrors.test.ts`, smoke trình duyệt 22/22 (bản cũ: 3 lần gọi, báo lỗi) |
-| TD-55 | ❌ Mở | — | Dùng `serverText` + khóa dịch cho câu thành công và nhãn mã phiếu ở `ContactPage.tsx` |
+| TD-55 | ✔ Đã xử lý | `feature/i18n-contact-page` | Trang Liên hệ lưu câu trả về gốc (`ContactReceipt`) và lỗi gốc (`ContactProblem`), dịch khi hiển thị (`features/content/contactForm.ts`): câu xác nhận qua `serverText`, nhãn mã phiếu theo khóa dịch, lỗi API qua `apiErrorMessage` (trước đây mọi lỗi, kể cả bị giới hạn tần suất, đều thành một câu chung). Sửa kèm: bỏ mã phiếu giả "NV-VIP" khi server không trả mã; chặn tiêu đề toàn khoảng trắng trước khi gửi; `maxLength` theo `ContactRequest`; địa chỉ và giờ phục vụ có bản tiếng Anh. Bằng chứng: `contactForm.test.ts`, smoke trình duyệt 23/23 |
 
 Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở** theo phase trong bảng §1.
 
@@ -112,7 +112,7 @@ Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở*
 |---|---:|---|
 | P0 | 6 | ~1.5 tuần — **6/6 đã xử lý** (P0) |
 | P1 | 15 (+4 mới: TD-44, TD-45, TD-49, TD-50) | ~4 tuần — đã xử lý 12, một phần 3 (TD-08, TD-12, TD-17); còn mở TD-18, TD-31, TD-32, TD-33, TD-35, TD-49, TD-50 |
-| P2 | 21 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm; +4 mới: TD-51, TD-52, TD-54, TD-55 — TD-52, TD-54 đã xử lý) | ~5 tuần |
+| P2 | 21 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm; +4 mới: TD-51, TD-52, TD-54, TD-55 — TD-52, TD-54, TD-55 đã xử lý) | ~5 tuần |
 | P3 | 6 (+1 mới: TD-53) | ~2 tuần |
 
 ## 3. Quy tắc quản lý nợ

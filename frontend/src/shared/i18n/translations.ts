@@ -717,6 +717,12 @@ export const translations = {
     },
     dashboard: {},
     content: {
+      contact: {
+        fillRequired: 'Vui lòng điền đầy đủ Họ tên, Email hợp lệ, Tiêu đề và Nội dung yêu cầu.',
+        sendFailed: 'Không thể gửi yêu cầu lúc này. Vui lòng thử lại hoặc gọi hotline Quản gia.',
+        sent: 'Yêu cầu của Quý khách đã được chuyển tới Trưởng Quản gia. Chúng tôi sẽ liên hệ lại sớm nhất có thể.',
+        ticket: 'Mã phiếu: {id}',
+      },
       promo: {
         seasonal: 'Mùa cao điểm',
         weekend: 'Cuối tuần',
@@ -1583,6 +1589,12 @@ export const translations = {
     },
     dashboard: {},
     content: {
+      contact: {
+        fillRequired: 'Please fill in your full name, a valid email, a subject and your request.',
+        sendFailed: 'We could not send your request right now. Please try again or call the concierge hotline.',
+        sent: 'Your request has reached our Head Butler. We will get back to you as soon as possible.',
+        ticket: 'Ticket number: {id}',
+      },
       promo: {
         seasonal: 'Seasonal',
         weekend: 'Weekend',
