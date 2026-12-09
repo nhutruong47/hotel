@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Villa } from '../types';
 import { useCurrency, useTranslation } from '../../../shared/i18n/hooks';
+import { useVillaText } from '../useVillaText';
 import { calculateNights, getTodayDate, getTomorrowDate, type BookingDraft } from '../../booking/bookingUtils';
 
 export type VibeCategory = 'all' | 'water' | 'forest' | 'family' | 'couple';
@@ -162,6 +163,7 @@ export function SpotlightStageView({
 }) {
   const { formatCurrency } = useCurrency();
   const { lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -224,7 +226,7 @@ export function SpotlightStageView({
                             isSelected ? 'text-brand-sage-light' : 'text-brand-sage'
                           }`}
                         >
-                          {villa.roomNumber} · {villa.roomType}
+                          {villa.roomNumber} · {villaText.roomType(villa.roomType)}
                         </span>
                         {villa.promotions && villa.promotions.length > 0 && (
                           <span className="rounded-full bg-brand-coral px-2.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider text-white">
@@ -233,7 +235,7 @@ export function SpotlightStageView({
                         )}
                       </div>
                       <h3 className="mt-1 font-serif text-2xl leading-tight sm:text-3xl">
-                        {villa.name}
+                        {villaText.villaName(villa.name)}
                       </h3>
                     </div>
                   </div>
@@ -304,7 +306,7 @@ export function SpotlightStageView({
               <motion.img
                 key={`${activeVilla.id}-${currentPhoto}`}
                 src={currentPhoto}
-                alt={activeVilla.name}
+                alt={villaText.villaName(activeVilla.name)}
                 initial={{ opacity: 0.2, scale: 1.06 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0.2, scale: 0.98 }}
@@ -357,10 +359,10 @@ export function SpotlightStageView({
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/12 pb-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-sage-light">
-                  {activeVilla.roomNumber} — {activeVilla.roomType}
+                  {activeVilla.roomNumber} — {villaText.roomType(activeVilla.roomType)}
                 </p>
                 <h2 className="mt-2 font-serif text-4xl text-white sm:text-5xl">
-                  {activeVilla.name}
+                  {villaText.villaName(activeVilla.name)}
                 </h2>
               </div>
               <div className="text-left sm:text-right">
@@ -374,7 +376,7 @@ export function SpotlightStageView({
             </div>
 
             <p className="mt-5 text-sm leading-relaxed text-brand-paper/80 sm:text-base">
-              {activeVilla.description}
+              {villaText.description(activeVilla.description)}
             </p>
 
             {/* 4-Column Architectural Blueprint Spec Grid */}
@@ -446,7 +448,8 @@ export function EstateBlueprintView({
   onQuickInspect: (villa: Villa) => void;
 }) {
   const { formatCurrency } = useCurrency();
-  const { lang } = useTranslation();
+  const { t, lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
   const [selectedVilla, setSelectedVilla] = useState<Villa>(villas[0]);
 
@@ -463,7 +466,7 @@ export function EstateBlueprintView({
         {/* Background Atmospheric Image + Topographic SVG Contour Lines */}
         <img
           src="/images/nhu-location-landscape.webp"
-          alt="Nhu Villas Estate Masterplan"
+          alt={t('villas.estateMapAlt')}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 mix-blend-luminosity"
          loading="lazy" decoding="async" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_30%_75%,rgba(28,88,78,0.45)_0%,rgba(12,28,22,0.92)_75%)]" />
@@ -561,7 +564,7 @@ export function EstateBlueprintView({
                       : 'bg-black/50 text-white/80 opacity-0 group-hover:opacity-100'
                   }`}
                 >
-                  {villa.name}
+                  {villaText.villaName(villa.name)}
                 </div>
               </button>
             );
@@ -573,7 +576,7 @@ export function EstateBlueprintView({
       <div className="flex flex-col justify-between rounded-[2.25rem] bg-brand-paper p-6 shadow-[0_24px_80px_rgba(32,52,43,0.1)] sm:p-8">
         <div>
           <div className="relative aspect-[16/10] overflow-hidden rounded-[1.5rem]">
-            <img src={active.imageUrl} alt={active.name} className="h-full w-full object-cover"  loading="lazy" decoding="async" />
+            <img src={active.imageUrl} alt={villaText.villaName(active.name)} className="h-full w-full object-cover"  loading="lazy" decoding="async" />
             <div className="absolute left-4 top-4 rounded-full bg-brand-forest-deep/90 px-3.5 py-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-md">
               📍 {isVi ? spec.zoneVi : spec.zoneEn}
             </div>
@@ -585,9 +588,9 @@ export function EstateBlueprintView({
           <div className="mt-6 flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-sage">
-                {active.roomNumber} · {active.roomType}
+                {active.roomNumber} · {villaText.roomType(active.roomType)}
               </p>
-              <h3 className="mt-1 font-serif text-3xl text-brand-charcoal">{active.name}</h3>
+              <h3 className="mt-1 font-serif text-3xl text-brand-charcoal">{villaText.villaName(active.name)}</h3>
             </div>
             <div className="text-right">
               <p className="font-serif text-2xl text-brand-forest">{formatCurrency(active.pricePerNight)}</p>
@@ -595,7 +598,7 @@ export function EstateBlueprintView({
             </div>
           </div>
 
-          <p className="mt-4 text-sm leading-relaxed text-brand-ink/70">{active.description}</p>
+          <p className="mt-4 text-sm leading-relaxed text-brand-ink/70">{villaText.description(active.description)}</p>
 
           <dl className="mt-6 grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl bg-brand-white p-3.5">
@@ -663,6 +666,7 @@ export function QuickInspectDrawer({
   const router = useRouter();
   const { formatCurrency } = useCurrency();
   const { lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
 
   const [checkIn, setCheckIn] = useState(getTodayDate());
@@ -716,7 +720,7 @@ export function QuickInspectDrawer({
               <p className="text-[0.65rem] font-bold uppercase tracking-[0.22em] text-brand-sage">
                 {villa.roomNumber} · {isVi ? spec.zoneVi : spec.zoneEn}
               </p>
-              <h2 className="mt-1 font-serif text-3xl text-brand-charcoal">{villa.name}</h2>
+              <h2 className="mt-1 font-serif text-3xl text-brand-charcoal">{villaText.villaName(villa.name)}</h2>
             </div>
             <button
               type="button"
@@ -732,7 +736,7 @@ export function QuickInspectDrawer({
             <div className="relative aspect-[16/10] overflow-hidden rounded-[1.5rem]">
               <img
                 src={gallery[photoIdx % gallery.length]}
-                alt={villa.name}
+                alt={villaText.villaName(villa.name)}
                 className="h-full w-full object-cover"
                loading="lazy" decoding="async" />
               <div className="absolute bottom-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs text-white backdrop-blur-md">
@@ -877,6 +881,7 @@ export function VillaCompareModal({
 }) {
   const { formatCurrency } = useCurrency();
   const { lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
 
   if (villas.length === 0) return null;
@@ -911,11 +916,11 @@ export function VillaCompareModal({
             return (
               <div key={v.id} className="flex flex-col justify-between rounded-[1.5rem] bg-brand-white p-5 shadow-sm">
                 <div>
-                  <img src={v.imageUrl} alt={v.name} className="aspect-[16/10] w-full rounded-xl object-cover"  loading="lazy" decoding="async" />
+                  <img src={v.imageUrl} alt={villaText.villaName(v.name)} className="aspect-[16/10] w-full rounded-xl object-cover"  loading="lazy" decoding="async" />
                   <p className="mt-4 text-[0.65rem] font-bold uppercase tracking-[0.2em] text-brand-sage">
-                    {v.roomNumber} · {v.roomType}
+                    {v.roomNumber} · {villaText.roomType(v.roomType)}
                   </p>
-                  <h3 className="mt-1 font-serif text-2xl text-brand-charcoal">{v.name}</h3>
+                  <h3 className="mt-1 font-serif text-2xl text-brand-charcoal">{villaText.villaName(v.name)}</h3>
                   <p className="mt-2 font-serif text-2xl text-brand-forest">
                     {formatCurrency(v.pricePerNight)} <span className="text-xs font-sans text-brand-ink/50">/{isVi ? 'đêm' : 'nt'}</span>
                   </p>

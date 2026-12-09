@@ -17,7 +17,7 @@ export function Footer() {
             {t('footer.desc')}
           </p>
         </div>
-        <nav aria-label="Footer navigation" className="grid grid-cols-2 gap-3 text-sm text-brand-paper/74">
+        <nav aria-label={t('footer.navLabel')} className="grid grid-cols-2 gap-3 text-sm text-brand-paper/74">
           <Link href="/villas" className="hover:text-brand-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-paper">{t('nav.villas')}</Link>
           <Link href="/#experiences" className="hover:text-brand-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-paper">{t('nav.experiences')}</Link>
           <Link href="/#gallery" className="hover:text-brand-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-paper">{t('nav.gallery')}</Link>
@@ -28,7 +28,7 @@ export function Footer() {
         <div className="text-sm leading-7 text-brand-paper/68">
           <p>reservations@nhuvillas.com</p>
           <p>+84 123 456 789</p>
-          <p>Viet Nam</p>
+          <p>{t('footer.country')}</p>
           <p className="mt-6 text-xs uppercase tracking-[0.18em] text-brand-paper/46">
             {t('footer.tag')}
           </p>

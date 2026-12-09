@@ -11,7 +11,8 @@ import { api, API_PATHS } from '../../shared/api/client';
 import { fallbackVillas } from '../villas/villaFallbacks';
 import type { Villa } from '../villas/types';
 import { getArchitecturalSpecs } from '../villas/components/SanctuaryVisualizer';
-import { useTranslation, useCurrency } from '../../shared/i18n/hooks';
+import { useTranslation, useCurrency, type TranslationKey } from '../../shared/i18n/hooks';
+import { useVillaText } from '../villas/useVillaText';
 import { MagneticButton } from '../../shared/components/MagneticButton';
 import { ParallaxImage } from '../../shared/components/ParallaxImage';
 import { DalatWeatherBanner } from '../villas/DalatWeatherBanner';
@@ -33,11 +34,11 @@ const amenities = [
   'Concierge planning',
 ];
 
-const gallery = [
-  { src: villaInteriorImage, alt: 'Villa bedroom with floor to ceiling windows and soft linen' },
-  { src: poolImage, alt: 'Private infinity pool looking toward a calm landscape' },
-  { src: villaExteriorImage, alt: 'Minimal villa bedroom with natural wood and warm light' },
-  { src: diningImage, alt: 'Quiet bedroom detail with soft bedding and natural textures' },
+const gallery: Array<{ src: string; altKey: TranslationKey }> = [
+  { src: villaInteriorImage, altKey: 'home.galleryAltBedroom' },
+  { src: poolImage, altKey: 'home.galleryAltPool' },
+  { src: villaExteriorImage, altKey: 'home.galleryAltExterior' },
+  { src: diningImage, altKey: 'home.galleryAltDining' },
 ];
 
 // Star Rating Component
@@ -96,6 +97,7 @@ function VillaCard({
 }) {
   const { formatCurrency } = useCurrency();
   const { t } = useTranslation();
+  const villaText = useVillaText();
   return (
     <Reveal delay={delay} y={y} x={x} scale={scale} duration={duration} className="h-full">
       <Link
@@ -107,7 +109,7 @@ function VillaCard({
         <div className="relative shrink-0 overflow-hidden rounded-t-[1.55rem]">
           <img
             src={villa.imageUrl}
-            alt={villa.description || villa.name}
+            alt={villaText.description(villa.description) || villaText.villaName(villa.name)}
             className="aspect-[4/5] w-full object-cover transition duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]"
             loading="lazy"
             decoding="async"
@@ -122,10 +124,10 @@ function VillaCard({
           <div className="flex items-start justify-between gap-5">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-sage">
-                {t(`villas.data.${villa.id}.roomType` as any) === `villas.data.${villa.id}.roomType` ? villa.roomType : t(`villas.data.${villa.id}.roomType` as any)}
+                {villaText.roomType(villa.roomType)}
               </p>
               <h3 className="mt-2 font-serif text-3xl leading-tight text-brand-charcoal">
-                {t(`villas.data.${villa.id}.name` as any) === `villas.data.${villa.id}.name` ? villa.name : t(`villas.data.${villa.id}.name` as any)}
+                {villaText.villaName(villa.name)}
               </h3>
             </div>
             <span className="shrink-0 rounded-full border border-brand-stone px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-brand-forest">
@@ -133,7 +135,7 @@ function VillaCard({
             </span>
           </div>
           <p className="mt-5 min-h-20 text-sm leading-7 text-brand-ink/64">
-            {t(`villas.data.${villa.id}.description` as any) === `villas.data.${villa.id}.description` ? villa.description : t(`villas.data.${villa.id}.description` as any)}
+            {villaText.description(villa.description)}
           </p>
           <div className="mt-auto flex items-center justify-between border-t border-brand-stone/80 pt-5">
             <div className="flex items-center gap-2">
@@ -175,7 +177,7 @@ function StorySection() {
         <Reveal delay={0.2} className="relative aspect-[4/5] w-full overflow-hidden rounded-bl-[8rem] rounded-tr-[8rem] rounded-br-[2rem] rounded-tl-[2rem] lg:aspect-square">
           <img
             src={villaExteriorImage}
-            alt="Quiet resort architecture surrounded by natural garden light"
+            alt={t('home.storyImageAlt')}
             className="h-full w-full object-cover transition-transform duration-1000 hover:scale-[1.03]"
             loading="lazy"
             decoding="async"
@@ -205,6 +207,7 @@ function VillaCollectionSection() {
   const [expandedIdx, setExpandedIdx] = useState(0);
   const { t, lang } = useTranslation();
   const { formatCurrency } = useCurrency();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
 
   return (
@@ -249,7 +252,7 @@ function VillaCollectionSection() {
                 >
                   <img
                     src={villa.imageUrl}
-                    alt={villa.name}
+                    alt={villaText.villaName(villa.name)}
                     className={`h-full w-full object-cover transition-transform duration-1000 ${
                       isExpanded ? 'scale-100' : 'scale-110'
                     }`}
@@ -275,7 +278,7 @@ function VillaCollectionSection() {
                         {villa.roomNumber}
                       </span>
                       <p className="writing-mode-vertical font-serif text-xl tracking-wide text-white/90">
-                        {villa.name}
+                        {villaText.villaName(villa.name)}
                       </p>
                     </div>
                   )}
@@ -284,11 +287,11 @@ function VillaCollectionSection() {
                   {isExpanded && (
                     <div className="absolute inset-x-8 bottom-8 flex flex-col justify-end text-white">
                       <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-sage-light">
-                        {villa.roomNumber} · {villa.roomType} · {villa.capacity} {t('villas.guests')}
+                        {villa.roomNumber} · {villaText.roomType(villa.roomType)} · {villa.capacity} {t('villas.guests')}
                       </p>
                       <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
                         <h3 className="font-serif text-4xl leading-tight text-white xl:text-5xl">
-                          {villa.name}
+                          {villaText.villaName(villa.name)}
                         </h3>
                         <p className="font-serif text-3xl text-brand-paper">
                           {formatCurrency(villa.pricePerNight)}
@@ -296,7 +299,7 @@ function VillaCollectionSection() {
                         </p>
                       </div>
                       <p className="mt-3 max-w-xl line-clamp-2 text-sm leading-relaxed text-brand-paper/80">
-                        {villa.description}
+                        {villaText.description(villa.description)}
                       </p>
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-4">
                         <div className="flex flex-wrap gap-2 text-xs text-brand-paper/90">
@@ -356,25 +359,11 @@ function VillaCollectionSection() {
   );
 }
 
-const experiences = [
-  {
-    title: 'Morning rituals',
-    copy: 'Tea, water, and a quiet breakfast terrace before the day begins.',
-    image: villaInteriorImage,
-    alt: 'Calm spa room prepared for a morning wellness ritual',
-  },
-  {
-    title: 'Private dining',
-    copy: 'Seasonal menus served where the evening light is at its softest.',
-    image: diningImage,
-    alt: 'Refined private dining table with warm hospitality lighting',
-  },
-  {
-    title: 'Garden evenings',
-    copy: 'Poolside stillness, soft towels, and enough space to disappear for a while.',
-    image: poolImage,
-    alt: 'Luxury resort pool framed by tropical garden at golden hour',
-  },
+// Titles and copy come from home.exp*Title / home.exp*Copy, in this order.
+const experiences: Array<{ id: string; image: string; altKey: TranslationKey }> = [
+  { id: 'morning', image: villaInteriorImage, altKey: 'home.expMorningAlt' },
+  { id: 'dining', image: diningImage, altKey: 'home.expDiningAlt' },
+  { id: 'garden', image: poolImage, altKey: 'home.expGardenAlt' },
 ];
 
 function ExperienceSection() {
@@ -394,14 +383,14 @@ function ExperienceSection() {
           <div className="space-y-7">
             {experiences.map((experience, index) => (
               <Reveal
-                key={experience.title}
+                key={experience.id}
                 delay={index * 0.1}
                 y={40}
                 className="grid overflow-hidden rounded-[2rem] bg-brand-sand p-2 shadow-[0_22px_70px_rgba(32,52,43,0.09)] md:grid-cols-[0.9fr_1.1fr]"
               >
                 <img
                   src={experience.image}
-                  alt={experience.alt}
+                  alt={t(experience.altKey)}
                   className="h-full min-h-[280px] w-full rounded-[1.55rem] object-cover"
                   loading="lazy"
                   decoding="async"
@@ -425,6 +414,7 @@ function ExperienceSection() {
 
 function AmenitiesSection() {
   const { t } = useTranslation();
+  const villaText = useVillaText();
   return (
     <section id="amenities" className="bg-brand-forest-deep px-5 py-24 text-brand-paper sm:px-8 lg:px-12 lg:py-32">
       <div className="mx-auto grid max-w-[1440px] gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:items-start">
@@ -449,7 +439,7 @@ function AmenitiesSection() {
               className="min-h-28 bg-brand-forest px-6 py-7"
             >
               <p className="text-lg text-brand-white">
-                {t(`villas.amenities.${amenity}` as any) === `villas.amenities.${amenity}` ? amenity : t(`villas.amenities.${amenity}` as any)}
+                {villaText.amenity(amenity)}
               </p>
               <p className="mt-3 text-sm leading-6 text-brand-paper/58">
                 {t('home.amenitiesPrepared')}
@@ -516,7 +506,7 @@ function GallerySection() {
                 index === 1 ? 'md:col-span-2 md:row-span-2' : ''
               }`}
             >
-              <ParallaxImage src={item.src} alt={item.alt} />
+              <ParallaxImage src={item.src} alt={t(item.altKey)} />
             </Reveal>
           ))}
         </div>
@@ -558,7 +548,7 @@ function LocationSection() {
           <div className="relative min-h-[420px] overflow-hidden rounded-[1.55rem] bg-brand-forest-deep">
             <img
               src={locationImage}
-              alt="Green landscape and quiet road leading toward a private resort area"
+              alt={t('home.locImageAlt')}
               className="absolute inset-0 h-full w-full object-cover opacity-72"
               loading="lazy"
               decoding="async"
@@ -586,7 +576,7 @@ function FinalCtaSection() {
     <section className="relative isolate overflow-hidden bg-brand-forest-deep px-5 py-24 text-brand-white sm:px-8 lg:px-12 lg:py-36">
       <img
         src={poolImage}
-        alt="Golden sunset over a quiet water horizon"
+        alt={t('home.ctaImageAlt')}
         className="absolute inset-0 -z-10 h-full w-full object-cover opacity-[0.42]"
         loading="lazy"
         decoding="async"

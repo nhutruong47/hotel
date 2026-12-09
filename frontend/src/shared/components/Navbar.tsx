@@ -137,7 +137,7 @@ export const Navbar = () => {
                     </span>
                 </Link>
 
-                <nav aria-label="Primary navigation" className="hidden items-center gap-7 lg:flex">
+                <nav aria-label={t('nav.primaryNav')} className="hidden items-center gap-7 lg:flex">
                     {navItems.map((item) => {
                         const isActive = pathname === item.href;
                         const isHome = isDarkBackdrop;
@@ -178,7 +178,7 @@ export const Navbar = () => {
                             type="button"
                             onClick={() => updateSetting('lang', settings.lang === 'vi' ? 'en' : 'vi')}
                             className="px-2 py-0.5 rounded-full hover:bg-brand-forest/15 transition-colors"
-                            title="Switch Language (VI / EN)"
+                            title={t('nav.switchLang')}
                         >
                             {settings.lang.toUpperCase()}
                         </button>
@@ -187,7 +187,7 @@ export const Navbar = () => {
                             type="button"
                             onClick={() => updateSetting('currency', settings.currency === 'USD' ? 'VND' : 'USD')}
                             className="px-2 py-0.5 rounded-full hover:bg-brand-forest/15 transition-colors"
-                            title="Switch Currency (USD / VND)"
+                            title={t('nav.switchCurrency')}
                         >
                             {settings.currency}
                         </button>
@@ -267,7 +267,7 @@ export const Navbar = () => {
                                 ? 'border-brand-white/24 bg-brand-white/10 hover:bg-brand-white/16'
                                 : 'border-brand-stone bg-brand-stone/40 hover:bg-brand-stone/60'
                         }`}
-                        aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                        aria-label={isOpen ? t('nav.closeMenu') : t('nav.openMenu')}
                         aria-expanded={isOpen}
                         aria-controls={menuId}
                         onClick={() => setIsOpen((current) => !current)}
@@ -297,7 +297,7 @@ export const Navbar = () => {
                 }`}
                 aria-hidden={!isOpen}
             >
-                <nav aria-label="Mobile navigation" className="mx-auto flex max-w-md flex-col gap-5">
+                <nav aria-label={t('nav.mobileNav')} className="mx-auto flex max-w-md flex-col gap-5">
                     {navItems.map((item, index) => {
                         const isActive = pathname === item.href;
                         return (

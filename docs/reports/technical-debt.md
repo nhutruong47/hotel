@@ -65,6 +65,9 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-48 | Data | `upsertVilla` ghi đè giá villa mỗi lần khởi động với profile `seed` | `config/DataInitializer.java` (`upsertVilla`) | Giá admin sửa bị mất khi restart | S | P2 | P2-DB |
 | TD-49 | Test | Chưa có test phân quyền tham số hóa endpoint × role (AC-06) | `src/test` | Sai quyền khó phát hiện khi thêm endpoint | M | P1 | P6 |
 | TD-50 | Test | Reuse Stripe Checkout Session/PaymentIntent không có kiểm thử tự động | `payment/api/PaymentApi.java` (`createStripeCheckout`), `PaymentService.findReusableIntent` | Regression thu tiền 2 lần không bị phát hiện | M | P1 | P6 (Stripe test mode / stripe-mock) |
+| TD-51 | Code | Backend trả thông báo lỗi hai thứ tiếng: luật nghiệp vụ (`BusinessRuleException`) bằng tiếng Việt, `GlobalExceptionHandler` bằng tiếng Anh; không theo `Accept-Language` | `booking/service/BookingService.java`, `review/service/ReviewService.java`, `config/GlobalExceptionHandler.java` | Frontend phải dịch theo mã lỗi (`shared/i18n/apiErrors.ts`); mã mới chưa có trong `API_ERROR_KEYS` sẽ hiện câu lỗi chung cho khách EN | M | P2 | P3 |
+| TD-52 | Code | Trang tài khoản/hồ sơ vẫn hiện `err.message` thô và câu dự phòng tiếng Anh viết cứng (“Failed to update profile.”…) | `features/account/ProfilePage.tsx:135-149`, `features/account/components/ReviewForm.tsx:55`, `features/account/SettingsPage.tsx:131`, `features/profile/ProfileSettingsPage.tsx:94-106` | Khách EN thấy lỗi tiếng Việt, khách VI thấy lỗi tiếng Anh | S | P2 | — |
+| TD-53 | Data | Nội dung villa trong CSDL chỉ có một ngôn ngữ: mô tả/loại phòng/tiện ích tiếng Anh, thông tin lân cận (sân bay, điểm tham quan, nhà hàng) tiếng Việt. Frontend chỉ dịch được bản gốc đã biết (`villaI18n.ts`) | `config/DataInitializer.java`; `frontend/src/features/villas/villaI18n.ts` | Nội dung admin thêm/sửa hiện nguyên bản; khách EN thấy thông tin lân cận tiếng Việt. Hướng xử lý: cột `*_vi`/`*_en` hoặc bảng `room_translations` (cần migration + rollback) | M | P3 | — |
 
 ## 1b. Trạng thái xử lý (cập nhật 2026-11-20)
 
@@ -93,6 +96,9 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-44 | ✔ Đã xử lý | `feature/p1-security-payment` | ADR-0009 Q6; `PricingPolicy` + seed VND + `CurrencySanityCheck`; `PricingPolicyTest`. Dữ liệu prod cần chuyển đổi khi deploy (R-26) |
 | TD-45 | ✔ Đã xử lý | `feature/p1-security-payment` | `InvoiceService` in Subtotal/Discount/Phí/VAT/Total bằng VND; không trừ giảm giá lần hai. Chưa có test PDF |
 | TD-46 | ✔ Đã xử lý | `feature/p1-security-payment` | Prompt dùng VND + phụ thu cấu hình. Chưa có test |
+| TD-51 | ⚠ Giảm thiểu ở frontend | `feature/i18n-home-villa-checkout` | `apiErrorMessage` dịch theo mã cho Villa → Đặt phòng → Checkout → Thanh toán; `apiErrors.test.ts`. Backend chưa đổi |
+| TD-52 | ❌ Mở | — | Dùng lại `apiErrorMessage` + khóa `errors.api.*` |
+| TD-53 | ❌ Mở | — | Bảng dịch frontend phủ toàn bộ dữ liệu seed (`villaI18n.test.ts`) |
 
 Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở** theo phase trong bảng §1.
 
@@ -102,8 +108,8 @@ Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở*
 |---|---:|---|
 | P0 | 6 | ~1.5 tuần — **6/6 đã xử lý** (P0) |
 | P1 | 15 (+4 mới: TD-44, TD-45, TD-49, TD-50) | ~4 tuần — đã xử lý 12, một phần 3 (TD-08, TD-12, TD-17); còn mở TD-18, TD-31, TD-32, TD-33, TD-35, TD-49, TD-50 |
-| P2 | 17 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm) | ~5 tuần |
-| P3 | 5 | ~2 tuần |
+| P2 | 19 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm; +2 mới: TD-51, TD-52) | ~5 tuần |
+| P3 | 6 (+1 mới: TD-53) | ~2 tuần |
 
 ## 3. Quy tắc quản lý nợ
 

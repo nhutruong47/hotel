@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type BookingDraft } from './bookingUtils';
 import { useCurrency, useDateFormat, useTranslation } from '../../shared/i18n/hooks';
+import { useVillaText } from '../villas/useVillaText';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { DomesticPaymentPanel } from './DomesticPaymentPanel';
 import { GATEWAY_NAMES, parseGatewayReturn } from './domesticPayment';
@@ -46,10 +48,11 @@ function readSuccess(): BookingSuccess | null {
 }
 
 export const BookingSuccessPage = () => {
-  const { t, tOr } = useTranslation();
+  const { t, tOr, lang } = useTranslation();
   // Booking amounts are VND; this follows the guest's VND/USD setting like the rest of the site.
   const { formatCurrency } = useCurrency();
   const { formatDate } = useDateFormat();
+  const villaText = useVillaText();
   const statusLabel = (status?: string | null) => (status ? tOr(`bookings.status.${status}`, status) : '—');
   const params = useSearchParams();
   const gatewayReturn = useMemo(() => parseGatewayReturn(params), [params]);
@@ -94,7 +97,7 @@ export const BookingSuccessPage = () => {
       });
     },
     onSuccess: () => setPaymentMsg(t('booking.paymentSent')),
-    onError: (err) => setPaymentMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setPaymentMsg(apiErrorMessage(err, lang, t)),
   });
 
   const gatewayName = gatewayReturn ? GATEWAY_NAMES[gatewayReturn.gateway] : '';
@@ -175,7 +178,7 @@ export const BookingSuccessPage = () => {
 
         {initialBooking ? (
           <div className="mt-10 rounded-[1.5rem] bg-brand-paper p-6 text-brand-ink">
-            <h2 className="text-3xl text-brand-charcoal">{initialBooking.villaName}</h2>
+            <h2 className="text-3xl text-brand-charcoal">{villaText.villaName(initialBooking.villaName)}</h2>
             <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('booking.guestName')}</dt>
@@ -212,7 +215,7 @@ export const BookingSuccessPage = () => {
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('booking.status')}</dt>
-                <dd className="mt-1 text-brand-ink/62">{bookingDetail.status}</dd>
+                <dd className="mt-1 text-brand-ink/62">{statusLabel(bookingDetail.status)}</dd>
               </div>
             </dl>
             {paymentSection}

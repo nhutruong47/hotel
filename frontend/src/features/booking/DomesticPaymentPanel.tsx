@@ -10,6 +10,7 @@ import {
   type VietQrPayload,
 } from '../../shared/api/integrations';
 import { useTranslation } from '../../shared/i18n/hooks';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
 import {
   DOMESTIC_METHODS_QUERY_KEY,
   DOMESTIC_METHOD_NAMES,
@@ -41,7 +42,7 @@ type Props = {
  * never shows a placeholder account or a link that would answer 503.
  */
 export function DomesticPaymentPanel({ bookingId, onUnpayable }: Props) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const methodsQuery = useDomesticMethods();
   const methods = methodsQuery.data ?? [];
   const [selected, setSelected] = useState<DomesticMethodCode | null>(null);
@@ -128,9 +129,7 @@ export function DomesticPaymentPanel({ bookingId, onUnpayable }: Props) {
   const errorText = shownError
     ? errorKey
       ? t(`booking.domestic.${errorKey}`)
-      : shownError instanceof Error && shownError.message
-        ? shownError.message
-        : t('errors.somethingWentWrong')
+      : apiErrorMessage(shownError, lang, t)
     : null;
 
   const select = (code: DomesticMethodCode) => {

@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { api, API_PATHS, ApiError } from '../../shared/api/client';
+import { api, API_PATHS } from '../../shared/api/client';
 import { type BookingDraft } from './bookingUtils';
 import { useCheckout } from './useCheckout';
 import { useSession } from '../../shared/auth/SessionProvider';
-import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { useCurrency, useDateFormat, useTranslation } from '../../shared/i18n/hooks';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
+import { useVillaText } from '../villas/useVillaText';
 import { useDomesticMethods } from './DomesticPaymentPanel';
 import { DOMESTIC_METHOD_NAMES } from './domesticPayment';
 import { MOCK_PAYMENT_ENABLED, PAYMENT_GRID_COLS } from './paymentOptions';
@@ -29,8 +31,10 @@ type BookingResponse = {
 };
 
 export const CheckoutPage = () => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const { formatCurrency } = useCurrency();
+  const { formatDate } = useDateFormat();
+  const villaText = useVillaText();
   const router = useRouter();
   const [draft, setDraft] = useState<BookingDraft | null>(null);
   const [guestName, setGuestName] = useState('');
@@ -38,7 +42,8 @@ export const CheckoutPage = () => {
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'stripe' | 'bank-transfer' | 'mock'>('stripe');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Kept as thrown and translated on render, so switching VI/EN also switches the message.
+  const [checkoutError, setCheckoutError] = useState<unknown>(null);
 
   const {
     isProcessing,
@@ -95,7 +100,7 @@ export const CheckoutPage = () => {
   // Handle error from checkout hook
   useEffect(() => {
     if (error) {
-      setErrorMsg(error);
+      setCheckoutError(error);
     }
   }, [error]);
 
@@ -108,7 +113,7 @@ export const CheckoutPage = () => {
   const handleSubmit = async () => {
     if (!draft) return;
     
-    setErrorMsg(null);
+    setCheckoutError(null);
     clearError();
 
     try {
@@ -142,7 +147,8 @@ export const CheckoutPage = () => {
             notes,
             paymentMethod: 'Stripe Card',
             bookingId,
-            status: 'Confirmed',
+            // Confirmed only once Stripe's webhook reports the payment; the success page polls for it.
+            status: 'PENDING_PAYMENT',
           })
         );
         // Initiate Stripe Checkout
@@ -193,11 +199,7 @@ export const CheckoutPage = () => {
         router.push(`/booking/success?ref=${reference}`);
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-      } else {
-        setErrorMsg(t('errors.somethingWentWrong'));
-      }
+      setCheckoutError(err);
     }
   };
 
@@ -227,9 +229,9 @@ export const CheckoutPage = () => {
             {t('booking.confirmTitle')}
           </h1>
           
-          {errorMsg ? (
-            <div className="mt-6 rounded-[1.25rem] border border-brand-coral/30 bg-brand-coral/10 p-4 text-sm text-brand-ink">
-              {errorMsg}
+          {checkoutError ? (
+            <div role="alert" data-testid="checkout-error" className="mt-6 rounded-[1.25rem] border border-brand-coral/30 bg-brand-coral/10 p-4 text-sm text-brand-ink">
+              {apiErrorMessage(checkoutError, lang, t)}
             </div>
           ) : null}
           
@@ -289,7 +291,7 @@ export const CheckoutPage = () => {
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-purple-500 text-white text-xs font-bold">S</span>
                   <div className="flex-1">
                     <span className="block text-sm font-medium text-brand-charcoal">Stripe</span>
-                    <span className="text-xs text-brand-ink/62">Credit Card</span>
+                    <span className="text-xs text-brand-ink/62">{t('booking.cardOption')}</span>
                   </div>
                 </label>
                 
@@ -325,8 +327,8 @@ export const CheckoutPage = () => {
                   />
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-amber/10 text-brand-amber text-sm">M</span>
                   <div className="flex-1">
-                    <span className="block text-sm font-medium text-brand-charcoal">Mock</span>
-                    <span className="text-xs text-brand-ink/62">Testing Only</span>
+                    <span className="block text-sm font-medium text-brand-charcoal">{t('booking.mockOption')}</span>
+                    <span className="text-xs text-brand-ink/62">{t('booking.mockOptionHint')}</span>
                   </div>
                 </label>
                 ) : null}
@@ -341,10 +343,10 @@ export const CheckoutPage = () => {
               
               {paymentMethod === 'mock' && (
                 <div className="mt-4 rounded-xl bg-brand-amber/10 p-4 text-sm">
-                  <p className="font-medium text-brand-amber">Development Mode</p>
+                  <p className="font-medium text-brand-amber">{t('booking.mockModeTitle')}</p>
                   <p className="mt-1 text-brand-ink/72">
-                    Mock payment will simulate a successful transaction.
-                    <span className="block mt-1 text-brand-amber/80">Do not use in production!</span>
+                    {t('booking.mockModeDesc')}
+                    <span className="block mt-1 text-brand-amber/80">{t('booking.mockModeWarn')}</span>
                   </p>
                 </div>
               )}
@@ -373,11 +375,11 @@ export const CheckoutPage = () => {
         {/* Order Summary Sidebar */}
         <aside className="h-fit rounded-[2rem] bg-brand-paper p-2 shadow-[0_24px_90px_rgba(32,52,43,0.1)] lg:sticky lg:top-28">
           <div className="rounded-[1.55rem] bg-brand-white p-6">
-            <h2 className="text-3xl text-brand-charcoal">{draft.villaName}</h2>
+            <h2 className="text-3xl text-brand-charcoal">{villaText.villaName(draft.villaName)}</h2>
             <dl className="mt-6 space-y-4 text-sm text-brand-ink/66">
               <div className="flex justify-between gap-4">
                 <dt>{t('booking.dates')}</dt>
-                <dd>{draft.checkIn} {t('common.to')} {draft.checkOut}</dd>
+                <dd data-testid="checkout-dates">{formatDate(draft.checkIn)} {t('common.to')} {formatDate(draft.checkOut)}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt>{t('booking.guests')}</dt>
@@ -412,7 +414,7 @@ export const CheckoutPage = () => {
               {paymentMethod === 'stripe' && (
                 <>
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-purple-500 text-white text-xs font-bold">S</span>
-                  <span className="text-xs font-medium text-brand-charcoal">Secure payment via Stripe</span>
+                  <span className="text-xs font-medium text-brand-charcoal">{t('booking.stripeSecure')}</span>
                 </>
               )}
               {paymentMethod === 'bank-transfer' && (
@@ -424,7 +426,7 @@ export const CheckoutPage = () => {
               {paymentMethod === 'mock' && (
                 <>
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-amber/10 text-brand-amber text-sm">M</span>
-                  <span className="text-xs font-medium text-brand-amber">Mock Mode</span>
+                  <span className="text-xs font-medium text-brand-amber">{t('booking.mockBadge')}</span>
                 </>
               )}
             </div>

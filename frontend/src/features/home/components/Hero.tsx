@@ -91,14 +91,14 @@ export function Hero() {
       <div className="relative z-10 mx-auto flex w-full max-w-[1400px] flex-col items-start justify-center px-6 py-28 sm:px-8 lg:px-14 lg:py-36">
         <div className="hero-copy-motion max-w-[34rem]">
           <p className="mb-7 w-fit font-sans uppercase tracking-[0.18em] border border-white/30 rounded-full px-5 py-2 text-[0.68rem] text-white bg-white/10 backdrop-blur-md">
-            PRIVATE RETREAT - VIET NAM
+            {t('home.heroLocation')}
           </p>
           <h1
             id="home-hero-title"
             className="font-serif text-5xl md:text-7xl font-normal text-white"
           >
-            <span className="italic font-light block">Find stillness</span>
-            <span className="block">in your villa.</span>
+            <span className="italic font-light block">{t('home.heroTitleLead')}</span>
+            <span className="block">{t('home.heroTitleRest')}</span>
           </h1>
           <p className="mt-8 max-w-[32rem] font-sans text-stone-300/80 font-light leading-relaxed text-base sm:text-lg">
             {t('home.heroSubtitle')}
@@ -126,7 +126,7 @@ export function Hero() {
         aria-hidden="true"
       >
         <span className="text-[0.62rem] font-semibold uppercase tracking-[0.28em]">
-          Scroll
+          {t('home.scroll')}
         </span>
         <span className="h-10 w-px bg-gradient-to-b from-brand-paper/0 via-brand-paper/55 to-brand-paper/0" />
       </div>

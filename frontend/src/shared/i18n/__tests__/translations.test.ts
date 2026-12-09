@@ -11,7 +11,7 @@ function leaves(node: unknown, prefix = ''): Array<[string, unknown]> {
   return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
 }
 
-const SYNCED = ['account', 'calendar', 'notFound', 'bookings.status'] as const;
+const SYNCED = ['account', 'calendar', 'notFound', 'bookings.status', 'home', 'nav', 'footer', 'villas', 'booking', 'errors'] as const;
 
 function pick(lang: 'vi' | 'en', path: string): unknown {
   return path.split('.').reduce<any>((node, key) => node?.[key], translations[lang]);

@@ -126,7 +126,7 @@ export function BookingSearchModal({ isOpen, onClose }: BookingSearchModalProps)
           type="button"
           onClick={onClose}
           className="absolute right-6 top-6 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-brand-stone/40 text-brand-ink/60 transition hover:bg-brand-stone hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-forest"
-          aria-label="Close modal"
+          aria-label={t('common.close')}
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M18 6L6 18M6 6l12 12" />

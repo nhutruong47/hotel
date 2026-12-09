@@ -18,7 +18,10 @@ import {
 } from './components/SanctuaryVisualizer';
 import type { SortOption, Villa, VillaFilters } from './types';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
-import { formatDate } from '../../shared/i18n/format';
+import { formatDate, interpolate } from '../../shared/i18n/format';
+import type { Lang } from '../../shared/settings/SettingsContext';
+import { amenityLabel, roomTypeLabel, villaDescriptionLabel, villaNameLabel } from './villaI18n';
+import { useVillaText } from './useVillaText';
 import { motion } from 'framer-motion';
 import { CustomSelect } from '../../shared/components/CustomSelect';
 
@@ -65,7 +68,7 @@ function uniqueValues(values: string[]) {
   return Array.from(new Set(values)).filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
-function applyFilters(villas: Villa[], filters: VillaFilters, activeVibe: VibeCategory) {
+function applyFilters(villas: Villa[], filters: VillaFilters, activeVibe: VibeCategory, lang: Lang) {
   const query = filters.query.trim().toLowerCase();
   const minPrice = filters.minPrice ? Number(filters.minPrice) : null;
   const maxPrice = filters.maxPrice ? Number(filters.maxPrice) : null;
@@ -76,14 +79,18 @@ function applyFilters(villas: Villa[], filters: VillaFilters, activeVibe: VibeCa
   return villas.filter((villa) => {
     const spec = getArchitecturalSpecs(villa);
     const matchesVibe = activeVibe === 'all' || spec.vibes.includes(activeVibe);
-    const amenityNames = villa.amenities.map((amenity) => amenity.name.toLowerCase());
-    const matchesQuery =
-      query.length === 0 ||
-      villa.name.toLowerCase().includes(query) ||
-      villa.roomNumber.toLowerCase().includes(query) ||
-      villa.description.toLowerCase().includes(query) ||
-      villa.roomType.toLowerCase().includes(query) ||
-      amenityNames.some((name) => name.includes(query));
+    // Search both the stored (English) text and what the guest sees in their language.
+    const searchable = [
+      villa.name,
+      villaNameLabel(villa.name, lang),
+      villa.roomNumber,
+      villa.description,
+      villaDescriptionLabel(villa.description, lang),
+      villa.roomType,
+      roomTypeLabel(villa.roomType, lang),
+      ...villa.amenities.flatMap((amenity) => [amenity.name, amenityLabel(amenity.name, lang)]),
+    ].map((text) => text.toLowerCase());
+    const matchesQuery = query.length === 0 || searchable.some((text) => text.includes(query));
     const matchesType = filters.roomType === 'all' || villa.roomType === filters.roomType;
     const matchesAmenity =
       filters.amenity === 'all' || villa.amenities.some((amenity) => amenity.name === filters.amenity);
@@ -165,9 +172,11 @@ function EditorialVillaCard({
 }) {
   const { formatCurrency } = useCurrency();
   const { t, lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
   const spec = getArchitecturalSpecs(villa);
   const gallery = getVillaGallery(villa);
+  const displayName = villaText.villaName(villa.name);
   const [photoIdx, setPhotoIdx] = useState(0);
 
   const activePhoto = gallery[photoIdx % gallery.length] || villa.imageUrl;
@@ -187,7 +196,7 @@ function EditorialVillaCard({
         <Link href={`/villas/${villa.slug || villa.id}`} className="block h-full w-full">
           <img
             src={activePhoto}
-            alt={`${villa.name} at Nhu Villas`}
+            alt={interpolate(t('villas.photoAlt'), { name: displayName })}
             className="h-full w-full object-cover transition-transform duration-[950ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
             loading="lazy"
             decoding="async"
@@ -241,7 +250,7 @@ function EditorialVillaCard({
               <button
                 key={idx}
                 type="button"
-                aria-label={`View photo ${idx + 1}`}
+                aria-label={interpolate(t('villas.viewPhoto'), { n: idx + 1 })}
                 onMouseEnter={() => setPhotoIdx(idx)}
                 onClick={(e) => {
                   e.preventDefault();
@@ -261,7 +270,7 @@ function EditorialVillaCard({
         <div>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[0.68rem] font-bold uppercase tracking-[0.22em] text-brand-sage">
-              {villa.roomNumber} · {villa.roomType}
+              {villa.roomNumber} · {villaText.roomType(villa.roomType)}
             </p>
             <div className="flex items-center gap-1.5">
               <StarRating rating={Math.round(villa.rating)} size="sm" />
@@ -277,12 +286,12 @@ function EditorialVillaCard({
                 featured ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-[1.75rem]'
               }`}
             >
-              {villa.name}
+              {displayName}
             </h2>
           </Link>
 
           <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-brand-ink/68">
-            {villa.description}
+            {villaText.description(villa.description)}
           </p>
 
           {/* Architectural Highlight Pills */}
@@ -322,7 +331,7 @@ function EditorialVillaCard({
               <Link
                 href={`/villas/${villa.slug || villa.id}`}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-brand-stone text-brand-charcoal transition hover:border-brand-forest hover:bg-brand-forest hover:text-white"
-                aria-label={`Explore ${villa.name}`}
+                aria-label={interpolate(t('villas.exploreVilla'), { name: displayName })}
               >
                 →
               </Link>
@@ -392,8 +401,8 @@ export const VillasPage = () => {
     [sourceVillas],
   );
   const filteredVillas = useMemo(
-    () => sortVillas(applyFilters(sourceVillas, filters, activeVibe), filters.sort),
-    [filters, sourceVillas, activeVibe],
+    () => sortVillas(applyFilters(sourceVillas, filters, activeVibe, lang), filters.sort),
+    [filters, sourceVillas, activeVibe, lang],
   );
   const totalPages = Math.max(1, Math.ceil(filteredVillas.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -653,7 +662,7 @@ export const VillasPage = () => {
                 placeholder={t('villas.allTypes')}
                 options={[
                   { label: t('villas.allTypes'), value: 'all' },
-                  ...roomTypes.map((rt) => ({ label: rt, value: rt })),
+                  ...roomTypes.map((rt) => ({ label: roomTypeLabel(rt, lang), value: rt })),
                 ]}
               />
               <CustomSelect
@@ -662,7 +671,7 @@ export const VillasPage = () => {
                 placeholder={t('villas.allAmenities')}
                 options={[
                   { label: t('villas.allAmenities'), value: 'all' },
-                  ...amenities.map((a) => ({ label: a, value: a })),
+                  ...amenities.map((a) => ({ label: amenityLabel(a, lang), value: a })),
                 ]}
               />
               <CustomSelect
@@ -773,7 +782,7 @@ export const VillasPage = () => {
             )}
 
             {totalPages > 1 && (
-              <nav className="mt-12 flex items-center justify-center gap-3" aria-label="Villa pagination">
+              <nav className="mt-12 flex items-center justify-center gap-3" aria-label={t('villas.pagination')}>
                 {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
                   <button
                     key={pageNumber}

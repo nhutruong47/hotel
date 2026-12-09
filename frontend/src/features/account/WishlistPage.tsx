@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { useVillaText } from '../villas/useVillaText';
 import { interpolate } from '../../shared/i18n/format';
 
 type WishlistItem = {
@@ -23,6 +24,7 @@ type WishlistItem = {
 export function WishlistPage() {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
+  const villaText = useVillaText();
   const { formatCurrency } = useCurrency();
 
   const { data, isLoading } = useQuery({
@@ -95,7 +97,7 @@ export function WishlistPage() {
                 {/* Room type badge */}
                 {item.room.roomType?.displayName && (
                   <span className="absolute bottom-3 left-3 rounded-full bg-brand-forest-deep/80 px-3 py-1 text-[0.6rem] font-semibold uppercase tracking-wider text-brand-white backdrop-blur-sm">
-                    {item.room.roomType.displayName}
+                    {villaText.roomType(item.room.roomType.displayName)}
                   </span>
                 )}
               </div>

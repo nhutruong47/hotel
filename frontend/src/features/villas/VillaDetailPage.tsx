@@ -14,7 +14,9 @@ import { calculateNights, getTodayDate, getTomorrowDate, type BookingDraft } fro
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import type { Villa } from './types';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
-import { formatDate } from '../../shared/i18n/format';
+import { formatDate, interpolate } from '../../shared/i18n/format';
+import { apiErrorMessage, serverText } from '../../shared/i18n/apiErrors';
+import { useVillaText } from './useVillaText';
 
 const InteractiveMap = dynamic(() => import('./components/InteractiveMap'), {
   ssr: false,
@@ -85,7 +87,7 @@ function GalleryLightbox({
       <div className="relative max-h-[85vh] max-w-[90vw]">
         <img
           src={images[currentIndex]}
-          alt={`Gallery ${currentIndex + 1}`}
+          alt={`${currentIndex + 1} / ${images.length}`}
           className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain"
          loading="lazy" decoding="async" />
         <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-2 text-sm text-white">
@@ -229,6 +231,7 @@ function BookingCard({ villa }: { villa: Villa }) {
 }
 
 function AmenityBadge({ name }: { name: string }) {
+  const villaText = useVillaText();
   const icons: Record<string, string> = {
     'Private pool': '🏊',
     'Infinity pool': '🌊',
@@ -249,13 +252,14 @@ function AmenityBadge({ name }: { name: string }) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-brand-white p-4">
       <span className="text-2xl">{icons[name] || '✨'}</span>
-      <span className="text-sm font-medium text-brand-charcoal">{name}</span>
+      <span className="text-sm font-medium text-brand-charcoal">{villaText.amenity(name)}</span>
     </div>
   );
 }
 
 function SanctuaryRhythmSection({ villa, galleryImages }: { villa: Villa; galleryImages: string[] }) {
   const { lang } = useTranslation();
+  const villaText = useVillaText();
   const isVi = lang === 'vi';
   const spec = getArchitecturalSpecs(villa);
   const [activeHour, setActiveHour] = useState(0);
@@ -330,7 +334,7 @@ function SanctuaryRhythmSection({ villa, galleryImages }: { villa: Villa; galler
               {isVi ? 'Nhịp Điệu Không Gian 24 Giờ' : '24-Hour Sanctuary Rhythm'}
             </p>
             <h2 className="mt-3 font-serif text-4xl text-white sm:text-5xl">
-              {isVi ? 'Một Ngày Trôi Chậm Tại ' : 'A Slow Day Inside '} {villa.name}
+              {isVi ? 'Một Ngày Trôi Chậm Tại ' : 'A Slow Day Inside '} {villaText.villaName(villa.name)}
             </h2>
           </div>
 
@@ -355,7 +359,7 @@ function SanctuaryRhythmSection({ villa, galleryImages }: { villa: Villa; galler
 
         <div className="grid items-center gap-8 rounded-[2.2rem] border border-white/12 bg-white/5 p-6 backdrop-blur-md lg:grid-cols-[1.15fr_0.85fr] sm:p-8">
           <div className="relative aspect-[16/10] overflow-hidden rounded-[1.5rem]">
-            <img src={current.image} alt={current.titleVi} className="h-full w-full object-cover transition duration-700"  loading="lazy" decoding="async" />
+            <img src={current.image} alt={isVi ? current.titleVi : current.titleEn} className="h-full w-full object-cover transition duration-700"  loading="lazy" decoding="async" />
             <div className="absolute left-4 top-4 rounded-full bg-black/55 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-amber-300 backdrop-blur-md">
               {current.icon} {current.time} — {isVi ? spec.zoneVi : spec.zoneEn}
             </div>
@@ -410,22 +414,23 @@ export const VillaDetailPage = () => {
   const queryClient = useQueryClient();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<unknown>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const { formatCurrency } = useCurrency();
   const { t, lang } = useTranslation();
+  const villaText = useVillaText();
 
   const submitReview = useMutation<{ message: string }, ApiError, { bookingId: number; rating: number; comment: string }>({
     mutationFn: (body) => api.post<{ message: string }>(API_PATHS.reviews.submitForBooking(body.bookingId), body),
     onSuccess: (data) => {
-      setSuccessMsg(data.message);
+      setSuccessMsg(serverText(data.message, lang, t('account.detail.thanks')));
       setComment('');
       queryClient.invalidateQueries({ queryKey: ['reviews', villaId] });
       // Remove query param to close the form
       router.replace(`/villas/${villaId}#reviews`);
     },
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setReviewError(err),
   });
 
   const query = useQuery({ queryKey: ['villas'], queryFn: () => fetchVillas(), staleTime: 60_000 });
@@ -492,9 +497,9 @@ export const VillaDetailPage = () => {
           </Link>
           <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_0.42fr] lg:items-end">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">{villa.roomType}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">{villaText.roomType(villa.roomType)}</p>
               <h1 className="mt-5 max-w-[12ch] text-5xl leading-[1.02] text-brand-charcoal sm:text-6xl lg:text-8xl">
-                {villa.name}
+                {villaText.villaName(villa.name)}
               </h1>
               {villa.promotions && villa.promotions.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -514,7 +519,7 @@ export const VillaDetailPage = () => {
                   {avgRating.toFixed(1)} ({reviewCount} {t('villas.reviews')})
                 </span>
               </div>
-              <p className="mt-6 max-w-2xl text-lg leading-8 text-brand-ink/66">{villa.description}</p>
+              <p className="mt-6 max-w-2xl text-lg leading-8 text-brand-ink/66">{villaText.description(villa.description)}</p>
             </div>
             <BookingCard villa={villa} />
           </div>
@@ -532,7 +537,7 @@ export const VillaDetailPage = () => {
             >
               <img
                 src={image}
-                alt={`${villa.name} gallery view ${index + 1}`}
+                alt={interpolate(t('villas.galleryAlt'), { name: villaText.villaName(villa.name), n: index + 1 })}
                 className={`h-full w-full rounded-[1.5rem] object-cover transition duration-500 group-hover:scale-[1.02] ${
                   index === 0 ? 'md:col-span-2 md:row-span-2' : ''
                 }`}
@@ -639,14 +644,14 @@ export const VillaDetailPage = () => {
           {reviewBookingId && (
             <div className="mb-10 rounded-[2rem] bg-brand-paper p-7 shadow-[0_20px_70px_rgba(32,52,43,0.08)]">
               <h3 className="text-3xl text-brand-charcoal">{t('profile.writeReview')}</h3>
-              {errorMsg ? <p className="mt-4 rounded-full bg-brand-coral/10 px-4 py-3 text-sm text-red-600">{errorMsg}</p> : null}
+              {reviewError ? <p className="mt-4 rounded-full bg-brand-coral/10 px-4 py-3 text-sm text-red-600">{apiErrorMessage(reviewError, lang, t)}</p> : null}
               {successMsg ? <p className="mt-4 rounded-full bg-brand-sage/15 px-4 py-3 text-sm text-brand-forest">{successMsg}</p> : null}
               {!successMsg && (
                 <form
                   className="mt-6 grid gap-5"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    setErrorMsg(null);
+                    setReviewError(null);
                     setSuccessMsg(null);
                     submitReview.mutate({ bookingId: Number(reviewBookingId), rating, comment });
                   }}
@@ -797,7 +802,7 @@ export const VillaDetailPage = () => {
                 >
                   <img
                     src={item.imageUrl}
-                    alt={item.name}
+                    alt={villaText.villaName(item.name)}
                     className="aspect-[4/3] w-full rounded-[1.55rem] object-cover transition duration-700 group-hover:scale-[1.02]"
                     loading="lazy"
                     decoding="async"
@@ -807,7 +812,7 @@ export const VillaDetailPage = () => {
                       <StarRating rating={Math.round(item.rating)} size="sm" />
                       <span className="text-xs text-brand-ink/50">({item.reviewCount})</span>
                     </div>
-                    <h3 className="mt-2 text-2xl text-brand-charcoal">{item.name}</h3>
+                    <h3 className="mt-2 text-2xl text-brand-charcoal">{villaText.villaName(item.name)}</h3>
                     <p className="mt-2 text-sm text-brand-ink/58">{formatCurrency(item.pricePerNight)} {t('villas.perNight')}</p>
                   </div>
                 </Link>

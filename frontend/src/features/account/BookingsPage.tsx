@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useTranslation, useCurrency, useDateFormat, type TranslationKey } from '../../shared/i18n/hooks';
+import { useVillaText } from '../villas/useVillaText';
 import { interpolate } from '../../shared/i18n/format';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -224,6 +225,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
 // ─── Booking Card ─────────────────────────────────────────────────────────────
 
 function BookingCard({ booking }: { booking: Booking }) {
+  const villaText = useVillaText();
   const [cancelled, setCancelled] = useState(false);
   const nightsCount = nights(booking.checkInDate, booking.checkOutDate);
   const { t } = useTranslation();
@@ -284,7 +286,7 @@ function BookingCard({ booking }: { booking: Booking }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-brand-sage">
-                #{booking.id} · {booking.room?.roomType?.displayName || 'Villa'}
+                #{booking.id} · {villaText.roomType(booking.room?.roomType?.displayName) || 'Villa'}
               </p>
               <h3 className="mt-1 truncate text-xl font-semibold text-brand-charcoal">
                 {booking.room?.id ? (

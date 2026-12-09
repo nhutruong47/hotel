@@ -42,3 +42,40 @@ Không đổi: số tiền VietQR luôn VND (số khách phải chuyển khoản
 
 - Tỷ giá hiển thị USD cố định 25 000 VND/USD (`VND_PER_USD`), chỉ để tham khảo; thanh toán luôn bằng VND.
 - Cài đặt mặc định của khách mới vẫn là `vi` + `USD` (không đổi trong bản này).
+
+## 5. Bổ sung — rà soát chữ tiếng Anh còn sót ở Trang chủ, Villa, Checkout
+
+- **Nhánh**: `feature/i18n-home-villa-checkout`
+- **Backend / schema**: không thay đổi. Chỉ frontend, không cần migration hay rollback dữ liệu.
+- **Nợ kỹ thuật**: TD-51 (giảm thiểu ở frontend), TD-52, TD-53 (mới, còn mở)
+
+### Khách thấy gì
+
+| Chỗ | Trước (khi chọn Tiếng Việt) | Sau |
+|---|---|---|
+| Trang chủ — Hero | "PRIVATE RETREAT - VIET NAM", "Find stillness / in your villa.", "Scroll" | "Kỳ nghỉ riêng tư · Việt Nam", "Tìm thấy sự tĩnh lặng / trong biệt thự của bạn.", "Cuộn xuống" |
+| Trang chủ — 3 villa nổi bật | Tên, nhãn loại phòng, mô tả, "Capacity", "6 Guests", "Starting at", "Explore Residence →" đều tiếng Anh | Toàn bộ tiếng Việt; giá ghi bằng VND như CSDL (28.750.000 ₫ / $1,150) |
+| Trang chủ, danh sách villa, chi tiết villa, sơ đồ khu, so sánh, đặt nhanh | Tên villa, loại phòng ("Pool Villa"), tiện ích ("Private pool", "Breakfast"…) và mô tả lấy từ CSDL hiện tiếng Anh | Tiếng Việt cho mọi nội dung seed; nội dung admin thêm sau hiện nguyên bản (TD-53) |
+| Tìm kiếm ở `/villas` | Chỉ khớp chữ tiếng Anh | Khớp cả chữ khách đang đọc ("vô cực" tìm ra villa có hồ bơi vô cực) |
+| Bộ lọc loại phòng / tiện ích | Nhãn tiếng Anh | Nhãn tiếng Việt (giá trị lọc không đổi) |
+| Checkout | "Credit Card", "Secure payment via Stripe", khối Mock ("Development Mode"…), ngày dạng `2027-01-10`, tên villa tiếng Anh | Đã dịch; ngày "10 thg 1, 2027" / "10 Jan 2027"; tên villa theo ngôn ngữ |
+| Lỗi khi đặt phòng / thanh toán / gửi đánh giá / áp voucher | In nguyên câu server: khách EN thấy "Villa yêu cầu lưu trú tối thiểu 3 đêm", khách VI thấy "Validation failed", "Too many requests"; câu dự phòng "Failed to create booking"… | Theo ngôn ngữ khách, giữ con số ("This villa requires a minimum stay of 3 nights."); đổi VI/EN thì câu lỗi đổi theo; lỗi mạng có câu riêng |
+| Checkout bằng Stripe → trang xác nhận | Lưu trạng thái tạm `Confirmed` (sai, và hiện chữ tiếng Anh) trước khi webhook xác nhận | `PENDING_PAYMENT` ("Chờ thanh toán") cho tới khi trang xác nhận đọc được trạng thái thật |
+| Trang xác nhận (không có dữ liệu phiên) | Trạng thái hiện mã thô `PAID` | Đã dịch |
+| Navbar, Footer, modal tìm phòng, ảnh | `aria-label`/`title`/`alt` tiếng Anh ("Primary navigation", "Switch Language", "Close modal", "Hillside Pool", "View photo 1"…); ảnh "nhịp 24 giờ" dùng tiêu đề tiếng Việt làm alt khi chọn EN | Theo ngôn ngữ |
+
+### Thay đổi kỹ thuật
+
+- `shared/i18n/apiErrors.ts` (mới): `apiErrorMessage(err, lang, t)`, `serverText()`, `API_ERROR_KEYS` (mã lỗi → `errors.api.*`).
+- `features/villas/villaI18n.ts` (mới, hàm thuần) + `features/villas/useVillaText.ts` (hook). Bỏ `villas.data` (dịch theo **id**, sai khi id CSDL khác) và `villas.amenities` khỏi `translations.ts`.
+- `useCheckout`: `error` giữ nguyên lỗi (`unknown`) thay vì chuỗi tiếng Anh; dữ liệu thành công dùng mã (`CARD`/`BANK_TRANSFER`, `PENDING_PAYMENT`).
+- Áp dụng ở: `Hero`, `FeaturedResidences`, `HomePage`, `Navbar`, `Footer`, `VillasPage`, `VillaDetailPage`, `SanctuaryVisualizer`, `BookingPage`, `CheckoutPage`, `BookingSuccessPage`, `DomesticPaymentPanel`, `BookingSearchModal`; nhãn loại phòng ở Đặt phòng của tôi / Yêu thích.
+
+Không đổi: tên thương hiệu (Nhu Villas, Stripe, VietQR); dữ liệu lưu trong `sessionStorage` vẫn ở dạng gốc; trang tài khoản/hồ sơ còn vài chỗ hiện lỗi thô (TD-52).
+
+### Kiểm chứng
+
+- `tsc --noEmit`, `npm run lint`, `next build`: sạch.
+- Vitest 106/106 (thêm `apiErrors.test.ts`, `villaI18n.test.ts`; `translations.test.ts` kiểm thêm `home`, `nav`, `footer`, `villas`, `booking`, `errors`), chạy ở `TZ=UTC`, `Asia/Ho_Chi_Minh`, `America/Los_Angeles`.
+- Smoke Chromium mới (mock backend trả dữ liệu giống seed và lỗi tiếng Việt), 43/43: trang chủ, `/villas` (sân khấu + tạp chí + tìm kiếm), chi tiết villa, trang đặt phòng (lỗi voucher), Checkout (ngày, tiền VND/USD, lỗi `MIN_STAY_NOT_MET` ở vi/en và khi đổi VI→EN). Smoke cũ của khu tài khoản vẫn 41/41.
+- Chưa kiểm chứng với backend thật và dữ liệu prod.

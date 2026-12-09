@@ -17,6 +17,8 @@ import {
   type BookingDraft,
 } from './bookingUtils';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { apiErrorMessage, serverText } from '../../shared/i18n/apiErrors';
+import { useVillaText } from '../villas/useVillaText';
 
 const QUICK_VOUCHERS = [
   { code: 'WELCOME10', labelVi: 'Giảm 10% mọi kỳ nghỉ', labelEn: '10% OFF any stay' },
@@ -27,6 +29,7 @@ const QUICK_VOUCHERS = [
 
 export const BookingPage = () => {
   const { t, lang } = useTranslation();
+  const villaText = useVillaText();
   const { formatCurrency } = useCurrency();
   const isVi = lang === 'vi';
   const { villaId } = useParams() as { villaId: string };
@@ -66,7 +69,8 @@ export const BookingPage = () => {
     amount: number;
     percent: boolean;
   } | null>(null);
-  const [voucherError, setVoucherError] = useState<string | null>(null);
+  // The server's verdict (its message is Vietnamese) or the request failure; translated on render.
+  const [voucherError, setVoucherError] = useState<{ message?: string } | { failure: unknown } | null>(null);
   const [touched, setTouched] = useState(false);
 
   // Bespoke Butler Personalization
@@ -166,10 +170,10 @@ export const BookingPage = () => {
           percent: Boolean(res.percent),
         });
       } else {
-        setVoucherError(res?.message || t('validation.voucherInvalid'));
+        setVoucherError({ message: res?.message });
       }
-    } catch {
-      setVoucherError(t('errors.somethingWentWrong'));
+    } catch (failure) {
+      setVoucherError({ failure });
     }
   };
 
@@ -352,7 +356,13 @@ export const BookingPage = () => {
                   </button>
                 </div>
 
-                {voucherError && <p className="mt-2 text-xs text-brand-coral">{voucherError}</p>}
+                {voucherError && (
+                  <p className="mt-2 text-xs text-brand-coral" data-testid="voucher-error">
+                    {'failure' in voucherError
+                      ? apiErrorMessage(voucherError.failure, lang, t)
+                      : serverText(voucherError.message, lang, t('validation.voucherInvalid'))}
+                  </p>
+                )}
                 {appliedVoucher && (
                   <p className="mt-2 text-xs font-semibold text-brand-forest">
                     ✓ {t('booking.appliedVoucher')} {appliedVoucher.code}:{' '}
@@ -484,7 +494,7 @@ export const BookingPage = () => {
               <div className="relative aspect-[16/10] overflow-hidden rounded-[1.25rem]">
                 <img
                   src={villa.imageUrl}
-                  alt={villa.name}
+                  alt={villaText.villaName(villa.name)}
                   className="h-full w-full object-cover"
                  loading="lazy" decoding="async" />
                 <div className="absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-wider text-white backdrop-blur-md">
@@ -495,7 +505,7 @@ export const BookingPage = () => {
               <p className="mt-5 text-[0.68rem] font-bold uppercase tracking-[0.2em] text-brand-sage">
                 {isVi ? spec.zoneVi : spec.zoneEn}
               </p>
-              <h2 className="mt-1 font-serif text-3xl text-brand-charcoal">{villa.name}</h2>
+              <h2 className="mt-1 font-serif text-3xl text-brand-charcoal">{villaText.villaName(villa.name)}</h2>
 
               <dl className="mt-6 space-y-3.5 border-t border-brand-stone/60 pt-5 text-sm text-brand-ink/70">
                 <div className="flex justify-between gap-4">

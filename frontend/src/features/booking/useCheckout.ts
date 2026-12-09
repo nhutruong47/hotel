@@ -51,7 +51,8 @@ type BookingSuccessData = {
 type UseCheckoutReturn = {
   // State
   isProcessing: boolean;
-  error: string | null;
+  /** The last failure as thrown (usually an ApiError); the page turns it into guest copy. */
+  error: unknown;
   checkoutMode: CheckoutMode;
   
   // Actions
@@ -70,7 +71,7 @@ type UseCheckoutReturn = {
 };
 
 export function useCheckout(): UseCheckoutReturn {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('stripe');
   const [stripePublishableKey, setStripePublishableKey] = useState<string | null>(null);
 
@@ -109,7 +110,7 @@ export function useCheckout(): UseCheckoutReturn {
       return api.post<CreateBookingResponse>(API_PATHS.bookings.list, data);
     },
     onError: (err) => {
-      setError(err.message || 'Failed to create booking');
+      setError(err);
     },
   });
 
@@ -178,11 +179,7 @@ export function useCheckout(): UseCheckoutReturn {
         await redirectToCheckout(response.checkoutUrl);
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError('Failed to initiate checkout');
-      }
+      setError(err);
       throw err;
     }
   }, [redirectToCheckout, submitPaymentMutation]);
@@ -199,7 +196,7 @@ export function useCheckout(): UseCheckoutReturn {
       const mockResult = await processMockPayment(bookingId, amount);
       
       if (!mockResult.success) {
-        setError(mockResult.error || 'Payment failed');
+        setError(new Error(mockResult.error || 'Mock payment failed'));
         return null;
       }
 
@@ -221,17 +218,13 @@ export function useCheckout(): UseCheckoutReturn {
         guestName: booking.guestName,
         email: booking.guestEmail,
         phone: booking.guestPhone,
-        paymentMethod: checkoutMode === 'stripe' ? 'Card' : 'Bank Transfer',
-        status: 'Pending payment verification',
+        paymentMethod: checkoutMode === 'stripe' ? 'CARD' : 'BANK_TRANSFER',
+        status: 'PENDING_PAYMENT',
       };
 
       return successData;
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError('Payment processing failed');
-      }
+      setError(err);
       return null;
     }
   }, [checkoutMode, processMockPayment, submitPaymentMutation]);
