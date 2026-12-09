@@ -103,6 +103,34 @@ describe('apiErrorMessage', () => {
   });
 });
 
+describe('apiErrorMessage on sign-in pages', () => {
+  it('never shows the Vietnamese sign-in error to an English guest', () => {
+    const wrong = new ApiError(401, 'INVALID_CREDENTIALS', 'Sai tên đăng nhập hoặc mật khẩu');
+    expect(apiErrorMessage(wrong, 'vi', vi)).toBe('Sai tên đăng nhập hoặc mật khẩu');
+    expect(apiErrorMessage(wrong, 'en', en)).toBe('The username or password is incorrect.');
+  });
+
+  it('keeps the lock-out minutes and the username length', () => {
+    const locked = new ApiError(429, 'LOCKED', 'Tài khoản bị khóa tạm thời do nhập sai quá nhiều lần. Thử lại sau 15 phút.');
+    expect(apiErrorMessage(locked, 'en', en)).toBe(
+      'This account is temporarily locked after too many failed attempts. Please try again in 15 minutes.',
+    );
+    const shortName = new ApiError(422, 'INVALID_USERNAME', 'Tên đăng nhập phải có ít nhất 3 ký tự');
+    expect(apiErrorMessage(shortName, 'en', en)).toBe('The username must be at least 3 characters.');
+  });
+
+  it('translates sign-up and link errors for English guests', () => {
+    const taken = new ApiError(422, 'USERNAME_TAKEN', 'Tên đăng nhập đã tồn tại');
+    expect(apiErrorMessage(taken, 'en', en)).toBe('This username is already taken.');
+    const closed = new ApiError(422, 'REGISTRATION_UNAVAILABLE', 'Đăng ký tạm thời không khả dụng: hệ thống chưa cấu hình email xác minh tài khoản');
+    expect(apiErrorMessage(closed, 'en', en)).toBe(en('errors.api.registrationUnavailable'));
+    const badLink = new ApiError(400, 'INVALID_TOKEN', 'Link xác thực không hợp lệ hoặc đã hết hạn');
+    expect(apiErrorMessage(badLink, 'en', en)).toBe('This link is invalid or has expired.');
+    const expired = new ApiError(422, 'EXPIRED_TOKEN', 'Token đã hết hạn');
+    expect(apiErrorMessage(expired, 'en', en)).toBe('This link has expired. Please request a new one.');
+  });
+});
+
 describe('apiErrorMessage on account pages', () => {
   it('translates profile errors whose server text has no diacritics', () => {
     // ProfileService writes "Email da duoc su dung" without accents; we show our own sentence.
@@ -116,7 +144,7 @@ describe('apiErrorMessage on account pages', () => {
   it('carries the minimum password length into the English message', () => {
     const weak = new ApiError(422, 'WEAK_PASSWORD', 'Mật khẩu mới phải có ít nhất 8 ký tự');
     expect(apiErrorMessage(weak, 'vi', vi)).toBe('Mật khẩu mới phải có ít nhất 8 ký tự');
-    expect(apiErrorMessage(weak, 'en', en)).toBe('The new password must be at least 8 characters.');
+    expect(apiErrorMessage(weak, 'en', en)).toBe('The password must be at least 8 characters.');
   });
 
   it('translates password-change errors both ways', () => {

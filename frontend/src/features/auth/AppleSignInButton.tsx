@@ -13,7 +13,7 @@ import {
     type AppleAuth,
     type AppleSignInResponse,
 } from '../../shared/auth/appleIdentity';
-import { appleRedirectUri, oauthSignInErrorMessage } from './authFlow';
+import { appleRedirectUri, type OAuthFailure } from './authFlow';
 
 interface AppleSignInButtonProps {
     /** Apple Services ID from GET /auth/oauth/providers. */
@@ -21,8 +21,8 @@ interface AppleSignInButtonProps {
     mode: 'signin' | 'signup';
     lang: 'vi' | 'en';
     onSignedIn: (user: SessionUser) => void;
-    /** Receives a message to show, or null to clear the previous one. */
-    onError: (message: string | null) => void;
+    /** Receives the failure to show (worded by the page, so it follows VI/EN), or null to clear it. */
+    onError: (failure: OAuthFailure | null) => void;
     /** Apple's script or the nonce could not be loaded: hide the button. Must be stable. */
     onUnavailable: () => void;
 }
@@ -49,7 +49,6 @@ const LABELS = {
  * after an awaited request, so `signIn()` runs synchronously on click.
  */
 export function AppleSignInButton({ clientId, mode, lang, onSignedIn, onError, onUnavailable }: AppleSignInButtonProps) {
-    const isVi = lang === 'vi';
     const labels = LABELS[lang];
     const [prepared, setPrepared] = useState<Prepared | null>(null);
     const [opening, setOpening] = useState(false);
@@ -60,7 +59,7 @@ export function AppleSignInButton({ clientId, mode, lang, onSignedIn, onError, o
         mutationFn: ({ idToken, fullName }) => integrationsApi.loginWithApple(idToken, fullName),
         onSuccess: (user) => onSignedIn(user),
         onError: (error) => {
-            onError(oauthSignInErrorMessage(error, isVi, 'Apple'));
+            onError({ error, provider: 'Apple' });
             setRound((r) => r + 1);
         },
     });
@@ -130,9 +129,9 @@ export function AppleSignInButton({ clientId, mode, lang, onSignedIn, onError, o
             .catch((error: unknown) => {
                 const failure = appleSignInFailure(error);
                 if (failure === 'popup_blocked') {
-                    onError(oauthSignInErrorMessage({ code: 'POPUP_BLOCKED' }, isVi, 'Apple'));
+                    onError({ error: { code: 'POPUP_BLOCKED' }, provider: 'Apple' });
                 } else if (failure === 'failed') {
-                    onError(oauthSignInErrorMessage(null, isVi, 'Apple'));
+                    onError({ error: null, provider: 'Apple' });
                 }
                 setRound((r) => r + 1);
             })

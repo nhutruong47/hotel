@@ -113,3 +113,45 @@ Mọi câu lỗi ở trên đổi theo khi khách bấm đổi VI/EN mà không 
 - Vitest 111/111 (thêm 5 ca trong `apiErrors.test.ts`: `fallback`, email không dấu, độ dài mật khẩu, lỗi mật khẩu hai chiều, lỗi upload/tuỳ chọn tiếng Anh). Chạy ở `TZ=UTC`, `Asia/Ho_Chi_Minh` và `America/Los_Angeles`.
 - Smoke Chromium mới, 28/28. Mock backend trả đúng câu lỗi của backend thật. Các luồng được kiểm: hồ sơ (không còn chữ tiếng Anh cũ, `EMAIL_TAKEN`, `INVALID_CURRENT_PASSWORD`, đổi VI→EN, kiểm tra độ dài, thành công), hủy đơn (409 và 500), cài đặt, form đánh giá ở chi tiết đơn, `/reviews`. Smoke cũ vẫn qua: khu tài khoản 41/41, Trang chủ/Villa/Checkout 43/43.
 - Chưa kiểm chứng với backend thật và dữ liệu prod.
+
+## 7. Bổ sung — lỗi thô ở trang đăng nhập, đăng ký, quên mật khẩu, xác thực email (TD-54)
+
+- **Nhánh**: `feature/i18n-auth-errors`
+- **Backend / schema**: không thay đổi. Chỉ frontend, không cần migration hay rollback dữ liệu.
+- **Nợ kỹ thuật**: TD-54 đã xử lý; TD-55 (mới, còn mở): câu xác nhận ở trang Liên hệ.
+
+### Khách thấy gì
+
+| Chỗ | Trước | Sau |
+|---|---|---|
+| Đăng nhập sai | Khách EN thấy "Sai tên đăng nhập hoặc mật khẩu" | "The username or password is incorrect." |
+| Đăng nhập sai quá nhiều lần | Khách EN thấy câu khóa 15 phút bằng tiếng Việt | "…Please try again in 15 minutes." (số phút lấy từ server) |
+| Đăng ký trùng tên/email, tên quá ngắn, đăng ký tạm đóng | Câu tiếng Việt của server cho mọi khách | Theo ngôn ngữ khách |
+| Quên mật khẩu | Khách VI thấy câu tiếng Anh "If an account exists for that email…" | "Nếu email này có tài khoản, chúng tôi đã gửi liên kết đặt lại mật khẩu." |
+| Đặt lại mật khẩu | Link hỏng/hết hạn và câu thành công luôn tiếng Việt | Theo ngôn ngữ khách |
+| **Xác thực email bằng link hợp lệ** | Thoáng hiện "thành công" rồi chuyển thành **"Link xác thực không hợp lệ hoặc đã hết hạn"**: trang gọi API lại sau mỗi lần render, token chỉ dùng được một lần (email vẫn được xác thực ở backend) | Gọi API đúng một lần; hiện "Email verified." / "Email đã được xác thực" |
+| Thông báo ở `/login` sau khi đăng ký | "Quý khách có thể đăng nhập ngay", nhưng tài khoản chưa xác thực email sẽ bị báo sai mật khẩu; câu bị "đóng băng" theo ngôn ngữ lúc mở trang | Nhắc mở link xác thực trong email trước khi đăng nhập; đổi theo VI/EN |
+| Lỗi Google / Apple, lỗi chống bot (Turnstile) | Đúng ngôn ngữ lúc xảy ra nhưng không đổi khi khách bấm VI/EN | Đổi theo |
+
+Mọi câu lỗi và câu thông báo trên các trang này đổi theo khi khách bấm VI/EN.
+
+### Thay đổi kỹ thuật
+
+- `features/auth/authFlow.ts`: `AuthProblem` (`{ key }` | `{ error }` | `{ oauth }`) và `authProblemText(problem, lang, t)`. Thứ tự: captcha (`captchaErrorMessage`) → `apiErrorMessage`.
+- `GoogleSignInButton`, `AppleSignInButton`, `SocialSignIn`: `onError` nhận lỗi gốc `{ error, provider }` thay vì câu đã dịch.
+- `VerifyEmailPage`: `useQuery` (`retry: false`, `staleTime`/`gcTime: Infinity`), không còn `useEffect` phụ thuộc `t`.
+- `API_ERROR_KEYS` thêm `INVALID_CREDENTIALS`, `LOCKED`, `USERNAME_TAKEN`, `USERNAME_EXISTS`, `INVALID_USERNAME`, `REGISTRATION_UNAVAILABLE`, `INVALID_TOKEN`, `EXPIRED_TOKEN`. Câu `errors.api.weakPassword` bỏ chữ "mới" vì giờ dùng chung cho đăng ký và đặt lại mật khẩu.
+- Khóa mới: `auth.notice*`, `auth.registerSuccess`, `auth.resetLinkSent`, `auth.passwordResetDone`, `errors.api.{invalidCredentials, accountLocked, usernameTaken, usernameInvalid, registrationUnavailable, linkInvalid, linkExpired}`.
+
+### Kiểm chứng
+
+- `tsc --noEmit`, `npm run lint`, `next build`: sạch.
+- Vitest 118/118 (thêm `authProblemText` trong `authFlow.test.ts` và 3 ca mã lỗi xác thực trong `apiErrors.test.ts`).
+- Smoke Chromium mới 22/22. Mock backend trả đúng câu của `AuthApi`, và mỗi token xác thực chỉ dùng được một lần. Các luồng được kiểm:
+  - xác thực email: link đúng, link sai, thiếu token, đổi VI/EN, số lần gọi API;
+  - đăng nhập: sai mật khẩu, bị khóa, thông báo sau đăng ký;
+  - đăng ký trùng tên;
+  - quên và đặt lại mật khẩu.
+- Chạy cùng kịch bản trên bản `main` cũ: link hợp lệ bị gọi API 3 lần và báo "Link xác thực không hợp lệ hoặc đã hết hạn". Lỗi này có thật, không chỉ suy ra từ code.
+- Smoke cũ vẫn qua: Apple, Google, Turnstile (đăng ký + AI chat).
+- Chưa kiểm chứng với backend thật, email thật và Google/Apple thật.

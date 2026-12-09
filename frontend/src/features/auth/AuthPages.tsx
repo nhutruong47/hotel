@@ -1,15 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useSession, type SessionUser } from '../../shared/auth/SessionProvider';
-import { useTranslation } from '../../shared/i18n/hooks';
-import { postLoginPath } from './authFlow';
+import { useTranslation, type TranslationKey } from '../../shared/i18n/hooks';
+import { apiErrorMessage, serverText } from '../../shared/i18n/apiErrors';
+import { authProblemText, postLoginPath, type AuthProblem } from './authFlow';
 import { SocialSignIn } from './SocialSignIn';
-import { captchaErrorMessage } from '../../shared/captcha/turnstile';
 import { useTurnstile } from '../../shared/captcha/useTurnstile';
 
 // R-13: one-click demo accounts only where explicitly enabled (local/staging).
@@ -292,34 +292,29 @@ export const LoginPage = () => {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(
-    reason === 'login_required'
-      ? isVi
-        ? DEMO_LOGIN_ENABLED
-          ? 'Vui lòng đăng nhập hoặc chọn Thẻ Thành Viên Mẫu bên dưới để truy cập không gian riêng tư.'
-          : 'Vui lòng đăng nhập để truy cập không gian riêng tư.'
-        : DEMO_LOGIN_ENABLED
-          ? 'Please sign in or select a Digital Keycard below to access your private sanctuary portal.'
-          : 'Please sign in to access your private sanctuary portal.'
-      : reason === 'verify_email'
-        ? isVi
-          ? 'Tài khoản đã được khởi tạo! Quý khách có thể đăng nhập ngay bên dưới.'
-          : 'Your account has been created! You may now sign in below.'
-        : null
+  const [problem, setProblem] = useState<AuthProblem | null>(null);
+  // Why the guest was sent here; worded on render so it follows a VI/EN switch.
+  const [notice, setNotice] = useState<'loginRequired' | 'accountCreated' | null>(
+    reason === 'login_required' ? 'loginRequired' : reason === 'verify_email' ? 'accountCreated' : null,
   );
+  const noticeText =
+    notice === 'loginRequired'
+      ? t(DEMO_LOGIN_ENABLED ? 'auth.noticeLoginRequiredDemo' : 'auth.noticeLoginRequired')
+      : notice === 'accountCreated'
+        ? t('auth.noticeAccountCreated')
+        : null;
   const [staySignedIn, setStaySignedIn] = useState(true);
 
   const mutation = useMutation<AuthResponse, ApiError, { user: string; pass: string }>({
     mutationFn: ({ user, pass }) =>
       api.post<AuthResponse>(API_PATHS.auth.login, { username: user.trim(), password: pass }),
     onSuccess: (data) => completeSignIn(data),
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setProblem({ error: err }),
   });
 
   const handleInstantKeycard = (user: string, pass: string, autoSubmit = true) => {
-    setErrorMsg(null);
-    setInfoMsg(null);
+    setProblem(null);
+    setNotice(null);
     setIdentifier(user);
     setPassword(pass);
     if (autoSubmit && pass) {
@@ -407,8 +402,8 @@ export const LoginPage = () => {
         noValidate
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
           e.preventDefault();
-          setErrorMsg(null);
-          setInfoMsg(null);
+          setProblem(null);
+          setNotice(null);
           mutation.mutate({ user: identifier, pass: password });
         }}
       >
@@ -419,7 +414,7 @@ export const LoginPage = () => {
             value={identifier}
             onChange={(e) => {
               setIdentifier(e.target.value);
-              setErrorMsg(null);
+              setProblem(null);
             }}
             required
             autoComplete="username"
@@ -443,7 +438,7 @@ export const LoginPage = () => {
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
-              setErrorMsg(null);
+              setProblem(null);
             }}
             required
             autoComplete="current-password"
@@ -468,7 +463,7 @@ export const LoginPage = () => {
             type="button"
             onClick={() => {
               setIdentifier('admin');
-              setErrorMsg(null);
+              setProblem(null);
               const pwInput = document.getElementById('login-password');
               pwInput?.focus();
             }}
@@ -489,15 +484,15 @@ export const LoginPage = () => {
           {t('auth.staySignedIn')}
         </label>
 
-        {infoMsg ? (
+        {noticeText ? (
           <p className="rounded-2xl border border-brand-sage/30 bg-brand-sage/15 px-4 py-3 text-xs leading-relaxed text-brand-forest" role="status">
-            {infoMsg}
+            {noticeText}
           </p>
         ) : null}
 
-        {errorMsg ? (
-          <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-coral" role="alert">
-            {errorMsg}
+        {problem ? (
+          <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-coral" role="alert" data-testid="auth-error">
+            {authProblemText(problem, lang, t)}
           </p>
         ) : null}
 
@@ -520,9 +515,9 @@ export const LoginPage = () => {
           mode="signin"
           lang={isVi ? 'vi' : 'en'}
           onSignedIn={completeSignIn}
-          onError={(message) => {
-            setInfoMsg(null);
-            setErrorMsg(message);
+          onError={(failure) => {
+            setNotice(null);
+            setProblem(failure ? { oauth: failure } : null);
           }}
         />
 
@@ -558,7 +553,7 @@ export const RegisterPage = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [problem, setProblem] = useState<AuthProblem | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const passwordScore = useMemo(() => getPasswordScore(password), [password]);
@@ -586,8 +581,7 @@ export const RegisterPage = () => {
       setSuccessMsg(data.message);
       router.replace('/login?reason=verify_email');
     },
-    onError: (err) =>
-      setErrorMsg(captchaErrorMessage(err, isVi) ?? (err.message || t('errors.somethingWentWrong'))),
+    onError: (err) => setProblem({ error: err }),
   });
 
   const canSubmit =
@@ -625,14 +619,14 @@ export const RegisterPage = () => {
         noValidate
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
           e.preventDefault();
-          setErrorMsg(null);
+          setProblem(null);
           setSuccessMsg(null);
           if (password !== confirmPassword) {
-            setErrorMsg(t('validation.passwordMatch'));
+            setProblem({ key: 'validation.passwordMatch' });
             return;
           }
           if (!acceptTerms) {
-            setErrorMsg(t('validation.acceptTerms'));
+            setProblem({ key: 'validation.acceptTerms' });
             return;
           }
           mutation.mutate();
@@ -646,7 +640,7 @@ export const RegisterPage = () => {
               value={username}
               onChange={(e) => {
                 setUsername(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               minLength={3}
@@ -667,7 +661,7 @@ export const RegisterPage = () => {
               value={fullName}
               onChange={(e) => {
                 setFullName(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               minLength={2}
@@ -686,7 +680,7 @@ export const RegisterPage = () => {
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
-              setErrorMsg(null);
+              setProblem(null);
             }}
             required
             autoComplete="email"
@@ -705,7 +699,7 @@ export const RegisterPage = () => {
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
-              setErrorMsg(null);
+              setProblem(null);
             }}
             required
             minLength={8}
@@ -722,7 +716,7 @@ export const RegisterPage = () => {
             value={confirmPassword}
             onChange={(e) => {
               setConfirmPassword(e.target.value);
-              setErrorMsg(null);
+              setProblem(null);
             }}
             required
             minLength={8}
@@ -751,14 +745,14 @@ export const RegisterPage = () => {
           className={captcha.interactive ? undefined : 'absolute'}
         />
 
-        {errorMsg ? (
-          <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-coral" role="alert">
-            {errorMsg}
+        {problem ? (
+          <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-coral" role="alert" data-testid="auth-error">
+            {authProblemText(problem, lang, t)}
           </p>
         ) : null}
         {successMsg ? (
           <p className="rounded-2xl border border-brand-sage/30 bg-brand-sage/15 px-4 py-3 text-sm text-brand-forest" role="status">
-            {successMsg}
+            {serverText(successMsg, lang, t('auth.registerSuccess'))}
           </p>
         ) : null}
 
@@ -781,9 +775,9 @@ export const RegisterPage = () => {
           mode="signup"
           lang={isVi ? 'vi' : 'en'}
           onSignedIn={completeSignIn}
-          onError={(message) => {
+          onError={(failure) => {
             setSuccessMsg(null);
-            setErrorMsg(message);
+            setProblem(failure ? { oauth: failure } : null);
           }}
         />
 
@@ -806,7 +800,7 @@ export const RegisterPage = () => {
    ============================================================ */
 
 export const ForgotPasswordPage = () => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const params = useSearchParams();
   const tokenFromUrl = params.get('token') ?? '';
   const [email, setEmail] = useState('');
@@ -814,8 +808,9 @@ export const ForgotPasswordPage = () => {
   const [confirm, setConfirm] = useState('');
   const [token, setToken] = useState(tokenFromUrl);
   const [step, setStep] = useState<'email' | 'reset'>(tokenFromUrl ? 'reset' : 'email');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [problem, setProblem] = useState<AuthProblem | null>(null);
+  // The server's sentence plus our own in case it is not in the guest's language.
+  const [successMsg, setSuccessMsg] = useState<{ message: string; fallback: TranslationKey } | null>(null);
 
   const newPasswordScore = useMemo(() => getPasswordScore(newPassword), [newPassword]);
 
@@ -823,9 +818,9 @@ export const ForgotPasswordPage = () => {
     mutationFn: () => api.post<{ message: string }>(API_PATHS.auth.forgotPassword, { email: email.trim() }),
     onSuccess: (data) => {
       setStep('reset');
-      setSuccessMsg(data.message);
+      setSuccessMsg({ message: data.message, fallback: 'auth.resetLinkSent' });
     },
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setProblem({ error: err }),
   });
 
   const resetMutation = useMutation<{ message: string }, ApiError, void>({
@@ -836,9 +831,9 @@ export const ForgotPasswordPage = () => {
         confirmPassword: confirm,
       }),
     onSuccess: (data) => {
-      setSuccessMsg(data.message);
+      setSuccessMsg({ message: data.message, fallback: 'auth.passwordResetDone' });
     },
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setProblem({ error: err }),
   });
 
   const resetCanSubmit =
@@ -856,7 +851,7 @@ export const ForgotPasswordPage = () => {
           noValidate
           onSubmit={(e: FormEvent<HTMLFormElement>) => {
             e.preventDefault();
-            setErrorMsg(null);
+            setProblem(null);
             lookupMutation.mutate();
           }}
         >
@@ -868,7 +863,7 @@ export const ForgotPasswordPage = () => {
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               autoComplete="email"
@@ -876,9 +871,9 @@ export const ForgotPasswordPage = () => {
               className="h-13 w-full rounded-2xl border border-brand-stone bg-brand-paper/60 px-5 text-brand-ink outline-none transition placeholder:text-brand-ink/40 focus:border-brand-forest focus:bg-brand-white focus:ring-2 focus:ring-brand-sage/30"
             />
           </label>
-          {errorMsg ? (
-            <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-ink" role="alert">
-              {errorMsg}
+          {problem ? (
+            <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-ink" role="alert" data-testid="auth-error">
+              {authProblemText(problem, lang, t)}
             </p>
           ) : null}
           <button
@@ -901,13 +896,13 @@ export const ForgotPasswordPage = () => {
           noValidate
           onSubmit={(e: FormEvent<HTMLFormElement>) => {
             e.preventDefault();
-            setErrorMsg(null);
+            setProblem(null);
             if (!token.trim()) {
-              setErrorMsg(t('validation.resetTokenReq'));
+              setProblem({ key: 'validation.resetTokenReq' });
               return;
             }
             if (newPassword !== confirm) {
-              setErrorMsg(t('validation.passwordMatch'));
+              setProblem({ key: 'validation.passwordMatch' });
               return;
             }
             resetMutation.mutate();
@@ -915,7 +910,7 @@ export const ForgotPasswordPage = () => {
         >
           {successMsg ? (
             <p className="rounded-2xl border border-brand-sage/30 bg-brand-sage/15 px-4 py-3 text-sm text-brand-forest" role="status">
-              {successMsg}
+              {serverText(successMsg.message, lang, t(successMsg.fallback))}
             </p>
           ) : null}
           <label className="grid gap-2">
@@ -925,7 +920,7 @@ export const ForgotPasswordPage = () => {
               value={token}
               onChange={(e) => {
                 setToken(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               autoComplete="one-time-code"
@@ -940,7 +935,7 @@ export const ForgotPasswordPage = () => {
               value={newPassword}
               onChange={(e) => {
                 setNewPassword(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               minLength={8}
@@ -956,7 +951,7 @@ export const ForgotPasswordPage = () => {
               value={confirm}
               onChange={(e) => {
                 setConfirm(e.target.value);
-                setErrorMsg(null);
+                setProblem(null);
               }}
               required
               minLength={8}
@@ -966,9 +961,9 @@ export const ForgotPasswordPage = () => {
               <FieldError>{t('validation.passwordMatch')}</FieldError>
             ) : null}
           </label>
-          {errorMsg ? (
-            <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-ink" role="alert">
-              {errorMsg}
+          {problem ? (
+            <p className="rounded-2xl border border-brand-coral/30 bg-brand-coral/10 px-4 py-3 text-sm text-brand-ink" role="alert" data-testid="auth-error">
+              {authProblemText(problem, lang, t)}
             </p>
           ) : null}
           <button
@@ -994,35 +989,33 @@ export const ForgotPasswordPage = () => {
    ============================================================ */
 
 export const VerifyEmailPage = () => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const params = useSearchParams();
   const token = params.get('token') ?? '';
-  const [status, setStatus] = useState<'verifying' | 'ok' | 'error'>('verifying');
-  const [message, setMessage] = useState<string>(t('auth.verifying'));
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!token) {
-      setStatus('error');
-      setMessage(t('auth.noToken'));
-      return () => undefined;
-    }
-    api
-      .get<{ message: string }>(API_PATHS.auth.verify(token))
-      .then((res) => {
-        if (cancelled) return;
-        setStatus('ok');
-        setMessage(res?.message || t('auth.verifySuccess'));
-      })
-      .catch((err: ApiError) => {
-        if (cancelled) return;
-        setStatus('error');
-        setMessage(err.message || t('auth.verifyFailed'));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t, token]);
+  // A verification token works once. The old effect depended on `t`, which is a new function
+  // on every render, so it verified again after each render and the second answer
+  // ("invalid or expired link") replaced the success. useQuery sends one request per token;
+  // re-renders, a VI/EN switch and React's dev double mount reuse its result.
+  const verify = useQuery({
+    queryKey: ['auth', 'verify-email', token],
+    queryFn: () => api.get<{ message: string }>(API_PATHS.auth.verify(token)),
+    enabled: token.length > 0,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const status: 'verifying' | 'ok' | 'error' =
+    !token || verify.isError ? 'error' : verify.isSuccess ? 'ok' : 'verifying';
+  const message = !token
+    ? t('auth.noToken')
+    : verify.isError
+      ? apiErrorMessage(verify.error, lang, t, t('auth.verifyFailed'))
+      : verify.isSuccess
+        ? serverText(verify.data?.message, lang, t('auth.verifySuccess'))
+        : t('auth.verifying');
 
   return (
     <AuthShell
@@ -1039,6 +1032,7 @@ export const VerifyEmailPage = () => {
             : 'border-brand-stone bg-brand-paper/60 text-brand-ink/66'
         }`}
         role="status"
+        data-testid="verify-email-status"
       >
         {status === 'verifying' ? (
           <span className="inline-flex items-center gap-3">

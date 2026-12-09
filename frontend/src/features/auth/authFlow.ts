@@ -2,6 +2,11 @@
  * Pure helpers shared by password, Google and Apple sign-in (kept React-free for tests).
  */
 
+import { captchaErrorMessage } from '../../shared/captcha/turnstile';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
+import type { TranslationKey } from '../../shared/i18n/hooks';
+import type { Lang } from '../../shared/settings/SettingsContext';
+
 const STAFF_ROLES = ['STAFF', 'MANAGER', 'ADMIN'];
 
 /**
@@ -22,6 +27,26 @@ export interface ApiErrorLike {
 }
 
 export type OAuthProviderName = 'Google' | 'Apple';
+
+/** A failed Google / Apple sign-in, reported raw so the page can word it in the current language. */
+export interface OAuthFailure {
+    error: ApiErrorLike | null;
+    provider: OAuthProviderName;
+}
+
+/**
+ * Why an auth form failed. Kept raw (not as a sentence) so the message follows a VI/EN switch:
+ * our own form check (`key`), a failed request (`error`), or a Google / Apple failure (`oauth`).
+ */
+export type AuthProblem = { key: TranslationKey } | { error: unknown } | { oauth: OAuthFailure };
+
+/** The sentence for an {@link AuthProblem}; the captcha wording wins over the generic API one. */
+export function authProblemText(problem: AuthProblem, lang: Lang, t: (key: TranslationKey) => string): string {
+    const isVi = lang === 'vi';
+    if ('key' in problem) return t(problem.key);
+    if ('oauth' in problem) return oauthSignInErrorMessage(problem.oauth.error, isVi, problem.oauth.provider);
+    return captchaErrorMessage(problem.error, isVi) ?? apiErrorMessage(problem.error, lang, t);
+}
 
 /**
  * Messages for the error codes POST /auth/oauth/{google,apple} returns (ADR-0013), plus

@@ -6,6 +6,7 @@ import { integrationsApi } from '../../shared/api/integrations';
 import type { SessionUser } from '../../shared/auth/SessionProvider';
 import { AppleSignInButton } from './AppleSignInButton';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import type { OAuthFailure } from './authFlow';
 
 export const OAUTH_PROVIDERS_QUERY_KEY = ['auth', 'oauth-providers'] as const;
 
@@ -13,8 +14,8 @@ interface SocialSignInProps {
     mode: 'signin' | 'signup';
     lang: 'vi' | 'en';
     onSignedIn: (user: SessionUser) => void;
-    /** Receives a message to show, or null to clear the previous one. */
-    onError: (message: string | null) => void;
+    /** Receives the failure to show (worded by the page, so it follows VI/EN), or null to clear it. */
+    onError: (failure: OAuthFailure | null) => void;
 }
 
 /**

@@ -6,7 +6,7 @@ import type { ApiError } from '../../shared/api/client';
 import { integrationsApi } from '../../shared/api/integrations';
 import type { SessionUser } from '../../shared/auth/SessionProvider';
 import { googleButtonWidth, googleSignIn, loadGoogleIdentity } from '../../shared/auth/googleIdentity';
-import { oauthSignInErrorMessage } from './authFlow';
+import type { OAuthFailure } from './authFlow';
 
 interface GoogleSignInButtonProps {
     /** Public OAuth client id from GET /auth/oauth/providers. */
@@ -15,8 +15,8 @@ interface GoogleSignInButtonProps {
     text: 'signin_with' | 'signup_with';
     lang: 'vi' | 'en';
     onSignedIn: (user: SessionUser) => void;
-    /** Receives a message to show, or null to clear the previous one. */
-    onError: (message: string | null) => void;
+    /** Receives the failure to show (worded by the page, so it follows VI/EN), or null to clear it. */
+    onError: (failure: OAuthFailure | null) => void;
     /** Google's script could not load (offline, blocked): hide the button. Must be stable. */
     onUnavailable: () => void;
 }
@@ -30,7 +30,7 @@ export function GoogleSignInButton({ clientId, text, lang, onSignedIn, onError, 
         mutationFn: (idToken) => integrationsApi.loginWithGoogle(idToken),
         onMutate: () => onError(null),
         onSuccess: (user) => onSignedIn(user),
-        onError: (error) => onError(oauthSignInErrorMessage(error, isVi, 'Google')),
+        onError: (error) => onError({ error, provider: 'Google' }),
     });
 
     useEffect(() => {
