@@ -1,3 +1,5 @@
+import { toIsoDate } from '../../shared/i18n/format';
+
 export type BookingDraft = {
   villaId: number;
   villaName: string;
@@ -14,14 +16,15 @@ export type BookingDraft = {
   voucherCode?: string;
 };
 
+// Local calendar day: toISOString() is UTC, which is still "yesterday" before 07:00 in Vietnam.
 export function getTodayDate() {
-  return new Date().toISOString().slice(0, 10);
+  return toIsoDate(new Date());
 }
 
 export function getTomorrowDate() {
   const date = new Date();
   date.setDate(date.getDate() + 1);
-  return date.toISOString().slice(0, 10);
+  return toIsoDate(date);
 }
 
 export function calculateNights(checkIn: string, checkOut: string) {
@@ -40,13 +43,6 @@ export function calculateNights(checkIn: string, checkOut: string) {
   return Math.ceil(diff / 86_400_000);
 }
 
-export function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(value);
-}
 
 export function getVoucherDiscount(_code: string, _subtotal: number) {
   // Discounts are now resolved server-side via /bookings/vouchers/validate.

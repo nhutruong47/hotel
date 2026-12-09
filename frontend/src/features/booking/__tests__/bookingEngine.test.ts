@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateNights, formatCurrency, getTodayDate, getTomorrowDate } from '../bookingUtils';
+import { calculateNights, getTodayDate, getTomorrowDate } from '../bookingUtils';
 import { findVillaById, getSimilarVillas } from '../../villas/villaSelectors';
 import { fallbackVillas } from '../../villas/villaFallbacks';
 
@@ -9,11 +9,6 @@ describe('Nhu Villas Booking & Villa Selectors Engine', () => {
     expect(calculateNights('2026-10-20', '2026-10-20')).toBe(0);
     expect(calculateNights('2026-10-25', '2026-10-20')).toBe(0);
     expect(calculateNights('', '2026-10-23')).toBe(0);
-  });
-
-  it('formats USD currency consistently', () => {
-    expect(formatCurrency(450)).toBe('$450');
-    expect(formatCurrency(2500)).toBe('$2,500');
   });
 
   it('generates valid ISO check-in and check-out dates', () => {

@@ -187,7 +187,7 @@ export const DiningPage = () => {
                   ? isVi
                     ? "✓ Miễn phí đi kèm mọi kỳ nghỉ"
                     : "✓ Complimentary with Every Stay"
-                  : `${formatCurrency(chapter.priceUsd)} / ${isVi ? "khách" : "guest"}`}
+                  : `${formatCurrency(chapter.priceUsd, 'USD')} / ${isVi ? "khách" : "guest"}`}
               </p>
             </button>
           );
@@ -290,7 +290,7 @@ export const DiningPage = () => {
                   ? isVi
                     ? "Đã bao gồm trong giá biệt thự"
                     : "Complimentary with your villa stay"
-                  : `${formatCurrency(activeChapter.priceUsd)} / ${isVi ? "khách" : "guest"}`}
+                  : `${formatCurrency(activeChapter.priceUsd, 'USD')} / ${isVi ? "khách" : "guest"}`}
               </p>
             </div>
             <div className="flex gap-2">

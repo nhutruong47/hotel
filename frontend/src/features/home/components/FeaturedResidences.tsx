@@ -151,7 +151,7 @@ export function FeaturedResidences() {
                     Starting at
                   </p>
                   <p className="mt-2 text-sm font-medium text-brand-ink">
-                    {formatCurrency(residences[0].price)}
+                    {formatCurrency(residences[0].price, 'USD')}
                   </p>
                 </div>
               </div>

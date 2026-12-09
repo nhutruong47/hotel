@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS } from '../../../shared/api/client';
+import { useTranslation } from '../../../shared/i18n/hooks';
+import { interpolate } from '../../../shared/i18n/format';
 
 type ReviewFormProps = {
   bookingId: number;
@@ -31,6 +33,7 @@ function StarRatingInput({ label, value, onChange }: { label: string; value: num
 
 export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   
   // States
   const [rating, setRating] = useState(5);
@@ -49,15 +52,15 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
       queryClient.invalidateQueries({ queryKey: ['booking', bookingId.toString()] });
       onClose();
     },
-    onError: (err: any) => setErrorMsg(err.message || 'Unable to submit review'),
+    onError: (err: any) => setErrorMsg(err.message || t('account.reviewForm.failed')),
   });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="bg-brand-paper w-full max-w-xl rounded-[2rem] p-8 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-semibold text-brand-charcoal">Rate your stay at {roomName}</h2>
-          <button onClick={onClose} className="text-brand-ink/50 hover:text-brand-charcoal p-2">✕</button>
+          <h2 className="text-2xl font-semibold text-brand-charcoal">{interpolate(t('account.reviewForm.title'), { room: roomName })}</h2>
+          <button onClick={onClose} aria-label={t('common.close')} className="text-brand-ink/50 hover:text-brand-charcoal p-2">✕</button>
         </div>
         
         {errorMsg && <p className="mb-4 rounded-xl bg-brand-coral/10 p-4 text-sm text-brand-charcoal">{errorMsg}</p>}
@@ -81,7 +84,7 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
           {/* Main Rating */}
           <div className="bg-brand-white rounded-[1.5rem] p-5 shadow-sm">
              <div className="flex flex-col items-center">
-                <span className="text-sm font-semibold uppercase tracking-widest text-brand-sage mb-2">Overall Experience</span>
+                <span className="text-sm font-semibold uppercase tracking-widest text-brand-sage mb-2">{t('account.reviewForm.overall')}</span>
                 <div className="flex gap-2 text-4xl cursor-pointer">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <span
@@ -97,20 +100,20 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
           </div>
 
           <div className="bg-brand-white rounded-[1.5rem] p-5 shadow-sm space-y-4">
-             <h3 className="text-xs font-semibold uppercase tracking-widest text-brand-sage mb-2 border-b border-brand-stone pb-2">Category Ratings</h3>
-             <StarRatingInput label="Cleanliness" value={ratingCleanliness} onChange={setRatingCleanliness} />
-             <StarRatingInput label="Service & Staff" value={ratingService} onChange={setRatingService} />
-             <StarRatingInput label="Location" value={ratingLocation} onChange={setRatingLocation} />
-             <StarRatingInput label="Value for Money" value={ratingValue} onChange={setRatingValue} />
-             <StarRatingInput label="Amenities & Facilities" value={ratingAmenities} onChange={setRatingAmenities} />
+             <h3 className="text-xs font-semibold uppercase tracking-widest text-brand-sage mb-2 border-b border-brand-stone pb-2">{t('account.reviewForm.categories')}</h3>
+             <StarRatingInput label={t('account.reviewForm.cleanliness')} value={ratingCleanliness} onChange={setRatingCleanliness} />
+             <StarRatingInput label={t('account.reviewForm.service')} value={ratingService} onChange={setRatingService} />
+             <StarRatingInput label={t('account.reviewForm.location')} value={ratingLocation} onChange={setRatingLocation} />
+             <StarRatingInput label={t('account.reviewForm.value')} value={ratingValue} onChange={setRatingValue} />
+             <StarRatingInput label={t('account.reviewForm.amenities')} value={ratingAmenities} onChange={setRatingAmenities} />
           </div>
 
           <div>
-             <label className="text-sm font-semibold text-brand-charcoal block mb-2">Your feedback (optional)</label>
+             <label className="text-sm font-semibold text-brand-charcoal block mb-2">{t('account.reviewForm.feedback')}</label>
              <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Share your experience to help other travelers..."
+                placeholder={t('account.reviewForm.placeholder')}
                 className="w-full rounded-[1.25rem] border border-brand-stone bg-brand-white p-5 min-h-32 resize-none"
              />
           </div>
@@ -121,14 +124,14 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
                onClick={onClose}
                className="rounded-full px-6 py-3 font-semibold text-sm uppercase tracking-widest text-brand-ink hover:bg-brand-stone"
              >
-               Cancel
+               {t('common.cancel')}
              </button>
              <button
                type="submit"
                disabled={submit.isPending}
                className="rounded-full bg-brand-forest px-8 py-3 text-sm font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-brand-forest-deep disabled:opacity-50"
              >
-               {submit.isPending ? 'Submitting...' : 'Submit Review'}
+               {submit.isPending ? t('account.reviewForm.submitting') : t('account.reviewForm.submit')}
              </button>
           </div>
         </form>

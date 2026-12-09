@@ -27,6 +27,7 @@ Cập nhật: 2026-11-20. Tài liệu cũ **không bị xóa**. Khi thông tin m
 | [operations/realtime-release-notes.md](operations/realtime-release-notes.md) | Release notes realtime (ADR-0012): WebSocket `/api/v1/ws`, ai nhận gì, bảo mật, kiểm thử, việc cần kiểm tra tay sau deploy |
 | [operations/integrations-release-notes.md](operations/integrations-release-notes.md) | Release notes tích hợp bên ngoài (ADR-0013): VNPay/MoMo, Google/Apple, khóa thông minh, lịch OTA, hóa đơn điện tử/eKYC; migration V21–V26 và rollback; cấu hình khi deploy |
 | [operations/p1-release-notes.md](operations/p1-release-notes.md) | Release notes P1: thay đổi API, biến môi trường mới, checklist deploy (chuyển giá sang VND, SMTP), thay đổi người dùng thấy |
+| [operations/ui-sync-release-notes.md](operations/ui-sync-release-notes.md) | Release notes đồng bộ ngôn ngữ/tiền tệ các trang khách hàng: lỗi "$4,500,000", lịch chọn ngày lệch ngày ở UTC+7, FAQ sai chính sách hoàn tiền; cách kiểm chứng |
 
 ## 2. Tài liệu hiện có và trạng thái
 
@@ -50,7 +51,7 @@ Cập nhật: 2026-11-20. Tài liệu cũ **không bị xóa**. Khi thông tin m
 | [PROJECT_REPORT.md](PROJECT_REPORT.md), [presentation-script.md](presentation-script.md), [project-documentation.md](project-documentation.md) | Tài liệu thời Thymeleaf | 🗄 Lịch sử |
 | [SPRINT_1_1_REPO_AUDIT.md](SPRINT_1_1_REPO_AUDIT.md) | Bản đồ repo | ⚠ Lỗi thời một phần |
 | [chat-recommend-flow.md](chat-recommend-flow.md) | Luồng gợi ý AI (Ollama) | ⚠ Nay dùng Gemini |
-| [i18n.md](i18n.md) | MessageSource backend | ✅ |
+| [i18n.md](i18n.md) | Quy ước frontend: chữ VI/EN, tiền VND/USD (`formatMoney`), ngày (`parseDate`/`toIsoDate`); phần MessageSource backend là legacy | ✅ |
 | [work-allocation.md](work-allocation.md) | Phân công nhóm | 🗄 Lịch sử |
 
 ## 3. Thông tin sai đã biết ngoài thư mục `docs/`

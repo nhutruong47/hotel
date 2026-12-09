@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import { useTranslation } from '../../../shared/i18n/hooks';
 
 // Fix Leaflet's default icon path issues in Next.js
 const icon = L.icon({
@@ -24,13 +25,14 @@ type InteractiveMapProps = {
 
 export default function InteractiveMap({ latitude, longitude, name }: InteractiveMapProps) {
   const [isMounted, setIsMounted] = useState(false);
+  const { t } = useTranslation();
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
   if (!isMounted) {
-    return <div className="h-[400px] w-full bg-slate-100 animate-pulse rounded-2xl flex items-center justify-center text-slate-400">Loading map...</div>;
+    return <div className="h-[400px] w-full bg-slate-100 animate-pulse rounded-2xl flex items-center justify-center text-slate-400">{t('villas.mapLoading')}</div>;
   }
 
   // Default to Tuyen Lam Lake, Da Lat, Vietnam if not provided
@@ -51,8 +53,8 @@ export default function InteractiveMap({ latitude, longitude, name }: Interactiv
         />
         <Marker position={[lat, lng]} icon={icon}>
           <Popup>
-            <div className="font-semibold">{name || 'Luxury Villa'}</div>
-            <div className="text-sm text-slate-500">Perfect location for your stay.</div>
+            <div className="font-semibold">{name || t('villas.mapDefaultName')}</div>
+            <div className="text-sm text-slate-500">{t('villas.mapTagline')}</div>
           </Popup>
         </Marker>
       </MapContainer>

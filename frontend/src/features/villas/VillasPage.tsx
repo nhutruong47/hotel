@@ -18,6 +18,7 @@ import {
 } from './components/SanctuaryVisualizer';
 import type { SortOption, Villa, VillaFilters } from './types';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { formatDate } from '../../shared/i18n/format';
 import { motion } from 'framer-motion';
 import { CustomSelect } from '../../shared/components/CustomSelect';
 
@@ -434,11 +435,9 @@ export const VillasPage = () => {
 
   const formattedDates = useMemo(() => {
     if (!filters.checkIn || !filters.checkOut) return '';
-    const inDate = new Date(filters.checkIn);
-    const outDate = new Date(filters.checkOut);
     const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
-    return `${inDate.toLocaleDateString('en-GB', opts)} – ${outDate.toLocaleDateString('en-GB', opts)}`;
-  }, [filters.checkIn, filters.checkOut]);
+    return `${formatDate(filters.checkIn, lang, opts)} – ${formatDate(filters.checkOut, lang, opts)}`;
+  }, [filters.checkIn, filters.checkOut, lang]);
 
   const handleDateSelect = (range: { checkIn: string; checkOut: string }) => {
     updateFilter('checkIn', range.checkIn);

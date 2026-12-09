@@ -226,7 +226,7 @@ export const OffersPage = () => {
             <div>
               <div className="flex justify-between text-xs font-semibold text-brand-charcoal">
                 <span>{isVi ? "1. Chọn Hạng Biệt Thự" : "1. Select Villa Tier"}</span>
-                <span className="text-brand-forest">{formatCurrency(simRate)} / {isVi ? "đêm" : "night"}</span>
+                <span className="text-brand-forest">{formatCurrency(simRate, 'USD')} / {isVi ? "đêm" : "night"}</span>
               </div>
               <div className="mt-2.5 grid grid-cols-4 gap-2">
                 {[
@@ -302,15 +302,15 @@ export const OffersPage = () => {
           <dl className="mt-5 space-y-3 text-sm">
             <div className="flex justify-between text-brand-ink/65">
               <dt>{isVi ? "Giá niêm yết gốc" : "Standard Tariff"}</dt>
-              <dd className="line-through">{formatCurrency(simOriginal)}</dd>
+              <dd className="line-through">{formatCurrency(simOriginal, 'USD')}</dd>
             </div>
             <div className="flex justify-between font-semibold text-emerald-700">
               <dt>{isVi ? "Số tiền tiết kiệm được" : "Direct Privilege Savings"}</dt>
-              <dd>-{formatCurrency(simSaved)}</dd>
+              <dd>-{formatCurrency(simSaved, 'USD')}</dd>
             </div>
             <div className="flex justify-between border-t border-brand-stone pt-4 text-base font-bold text-brand-charcoal">
               <dt>{isVi ? "Chi phí sau ưu đãi" : "Net Sanctuary Tariff"}</dt>
-              <dd className="font-serif text-3xl text-brand-forest">{formatCurrency(simFinal)}</dd>
+              <dd className="font-serif text-3xl text-brand-forest">{formatCurrency(simFinal, 'USD')}</dd>
             </div>
           </dl>
           <Link

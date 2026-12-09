@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
+import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { interpolate } from '../../shared/i18n/format';
 
 type WishlistItem = {
   id: number;
@@ -18,17 +20,10 @@ type WishlistItem = {
   };
 };
 
-function fmt(value: number | string | undefined): string {
-  if (value == null) return '—';
-  const num = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isFinite(num)) return '—';
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency', currency: 'VND', maximumFractionDigits: 0,
-  }).format(num);
-}
-
 export function WishlistPage() {
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  const { formatCurrency } = useCurrency();
 
   const { data, isLoading } = useQuery({
     queryKey: ['wishlist'],
@@ -44,8 +39,8 @@ export function WishlistPage() {
   return (
     <div>
       <div className="mb-7">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">Account</p>
-        <h1 className="mt-2 text-4xl text-brand-charcoal sm:text-5xl">Wishlist</h1>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">{t('account.eyebrow')}</p>
+        <h1 className="mt-2 text-4xl text-brand-charcoal sm:text-5xl">{t('account.wishlist.title')}</h1>
       </div>
 
       {isLoading ? (
@@ -61,15 +56,15 @@ export function WishlistPage() {
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
             </svg>
           </div>
-          <h2 className="mt-5 text-2xl text-brand-charcoal">No saved villas yet.</h2>
+          <h2 className="mt-5 text-2xl text-brand-charcoal">{t('account.wishlist.empty')}</h2>
           <p className="mt-3 text-sm text-brand-ink/58">
-            Tap the ♡ icon on any villa to save it here for later.
+            {t('account.wishlist.emptyDesc')}
           </p>
           <Link
             href="/villas"
             className="mt-7 inline-flex rounded-full bg-brand-forest px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white transition hover:bg-brand-forest-deep"
           >
-            Browse Villas
+            {t('account.wishlist.browse')}
           </Link>
         </div>
       ) : (
@@ -89,7 +84,8 @@ export function WishlistPage() {
                 <button
                   onClick={() => removeMutation.mutate(item.room.id)}
                   disabled={removeMutation.isPending}
-                  title="Remove from wishlist"
+                  title={t('account.wishlist.remove')}
+                  aria-label={t('account.wishlist.remove')}
                   className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-brand-paper/90 text-red-500 shadow-sm backdrop-blur-sm transition hover:bg-brand-paper hover:text-red-600 disabled:opacity-50"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
@@ -109,7 +105,7 @@ export function WishlistPage() {
                   <div>
                     <h3 className="text-lg font-semibold text-brand-charcoal">Villa {item.room.roomNumber}</h3>
                     {item.room.capacity && (
-                      <p className="mt-1 text-xs text-brand-ink/55">Up to {item.room.capacity} guests</p>
+                      <p className="mt-1 text-xs text-brand-ink/55">{interpolate(t('account.wishlist.upTo'), { n: item.room.capacity })}</p>
                     )}
                   </div>
                   {item.room.avgRating != null && Number(item.room.avgRating) > 0 && (
@@ -123,8 +119,8 @@ export function WishlistPage() {
                 </div>
 
                 <p className="mt-3 text-sm text-brand-ink/70">
-                  <span className="font-semibold text-brand-charcoal">{fmt(item.room.pricePerNight)}</span>
-                  <span className="text-brand-ink/45"> / night</span>
+                  <span className="font-semibold text-brand-charcoal">{formatCurrency(item.room.pricePerNight)}</span>
+                  <span className="text-brand-ink/45"> {t('account.wishlist.perNight')}</span>
                 </p>
 
                 {item.room.description && (
@@ -136,13 +132,13 @@ export function WishlistPage() {
                     href={`/booking/${item.room.id}`}
                     className="flex-1 rounded-full bg-brand-forest py-2.5 text-center text-xs font-semibold uppercase tracking-[0.12em] text-brand-white transition hover:bg-brand-forest-deep"
                   >
-                    Book Now
+                    {t('account.wishlist.bookNow')}
                   </Link>
                   <Link
                     href={`/villas/${item.room.id}`}
                     className="flex-1 rounded-full border border-brand-stone py-2.5 text-center text-xs font-semibold uppercase tracking-[0.12em] text-brand-ink transition hover:bg-brand-ink/5"
                   >
-                    View Details
+                    {t('account.wishlist.details')}
                   </Link>
                 </div>
               </div>

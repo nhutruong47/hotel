@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useTranslation } from '../../shared/i18n/hooks';
+import { formatDate } from '../../shared/i18n/format';
 
 type Profile = {
   id: number;
@@ -66,7 +67,7 @@ const selectCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-br
 
 export function ProfilePage() {
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   const profileQuery = useQuery({
     queryKey: ['profile'],
@@ -376,7 +377,7 @@ export function ProfilePage() {
               { label: 'Username',     value: profile.username },
               { label: t('profile.role'),         value: profile.role === 'ADMIN' ? 'Administrator' : 'Guest Member' },
               { label: 'Email Status', value: profile.emailVerified ? '✓ Verified' : '⚠ Not Verified' },
-              { label: t('profile.memberSince'), value: profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '—' },
+              { label: t('profile.memberSince'), value: profile.createdAt ? formatDate(profile.createdAt, lang, { month: 'long', day: 'numeric', year: 'numeric' }) : '—' },
             ].map(({ label, value }) => (
               <div key={label}>
                 <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-ink/40">{label}</dt>

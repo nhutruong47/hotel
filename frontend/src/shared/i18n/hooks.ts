@@ -1,7 +1,8 @@
 'use client';
 
-import { useSettings } from '../settings/SettingsContext';
+import { useSettings, type Currency } from '../settings/SettingsContext';
 import { translations } from './translations';
+import { dateLocale, formatDate, formatDateTime, formatMoney } from './format';
 
 type Translations = typeof translations.en;
 type NestedKeyOf<ObjectType extends object> = {
@@ -10,10 +11,12 @@ type NestedKeyOf<ObjectType extends object> = {
     : `${Key}`;
 }[keyof ObjectType & (string | number)];
 
+export type TranslationKey = NestedKeyOf<Translations>;
+
 export function useTranslation() {
   const { settings } = useSettings();
   const lang = settings.lang;
-  const t = (key: NestedKeyOf<Translations>): string => {
+  const t = (key: TranslationKey): string => {
     const keys = key.split('.');
     let current: any = translations[lang];
     for (const k of keys) {
@@ -30,37 +33,34 @@ export function useTranslation() {
     }
     return current;
   };
-  return { t, lang };
+  /** Translates a key built at runtime (e.g. from an API status), or returns `fallback` when it is unknown. */
+  const tOr = (key: string, fallback: string): string => {
+    const value = t(key as TranslationKey);
+    return value === key ? fallback : value;
+  };
+  return { t, tOr, lang };
 }
 
+/**
+ * Money in the guest's chosen display currency. Amounts are VND unless the caller
+ * states otherwise — pass 'USD' only for hard-coded marketing figures quoted in dollars.
+ */
 export function useCurrency() {
   const { settings } = useSettings();
 
-  const formatCurrency = (value: number | string | undefined): string => {
-    if (value == null) return '—';
-    const num = typeof value === 'string' ? Number(value) : value;
-    if (!Number.isFinite(num)) return '—';
-
-    // Prices in the database/catalog are stored in USD (e.g. 450 = $450/night),
-    // while legacy VND amounts are >= 100,000. Normalize automatically:
-    const isUsdBase = Math.abs(num) < 100000;
-
-    if (settings.currency === 'USD') {
-      const usdValue = isUsdBase ? num : num / 25000;
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits: usdValue % 1 === 0 ? 0 : 2,
-      }).format(usdValue);
-    }
-
-    const vndValue = isUsdBase ? Math.round(num * 25000) : num;
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-      maximumFractionDigits: 0,
-    }).format(vndValue);
-  };
+  const formatCurrency = (value: number | string | null | undefined, source: Currency = 'VND'): string =>
+    formatMoney(value, settings.currency, source);
 
   return { formatCurrency, currency: settings.currency };
+}
+
+/** Dates in the guest's language (vi-VN / en-GB). */
+export function useDateFormat() {
+  const { settings } = useSettings();
+  const lang = settings.lang;
+  return {
+    locale: dateLocale(lang),
+    formatDate: (value: unknown, options?: Intl.DateTimeFormatOptions) => formatDate(value, lang, options),
+    formatDateTime: (value: unknown) => formatDateTime(value, lang),
+  };
 }

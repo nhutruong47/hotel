@@ -14,6 +14,7 @@ import { calculateNights, getTodayDate, getTomorrowDate, type BookingDraft } fro
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import type { Villa } from './types';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { formatDate } from '../../shared/i18n/format';
 
 const InteractiveMap = dynamic(() => import('./components/InteractiveMap'), {
   ssr: false,
@@ -32,14 +33,6 @@ interface Review {
   comment: string;
   user: { fullName: string };
   createdAt: string;
-}
-
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
 }
 
 function GalleryLightbox({
@@ -421,7 +414,7 @@ export const VillaDetailPage = () => {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const { formatCurrency } = useCurrency();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   const submitReview = useMutation<{ message: string }, ApiError, { bookingId: number; rating: number; comment: string }>({
     mutationFn: (body) => api.post<{ message: string }>(API_PATHS.reviews.submitForBooking(body.bookingId), body),
@@ -714,7 +707,7 @@ export const VillaDetailPage = () => {
                       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-sage">
                         {review.user.fullName}
                       </p>
-                      <p className="mt-1 text-xs text-brand-ink/50">{formatDate(review.createdAt)}</p>
+                      <p className="mt-1 text-xs text-brand-ink/50">{formatDate(review.createdAt, lang)}</p>
                     </div>
                   </footer>
                 </blockquote>

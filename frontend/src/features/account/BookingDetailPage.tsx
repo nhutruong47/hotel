@@ -7,29 +7,10 @@ import { notFound } from 'next/navigation';
 import { useState } from 'react';
 import { ReviewForm } from './components/ReviewForm';
 import { DomesticPaymentPanel } from '../booking/DomesticPaymentPanel';
+import { useCurrency, useDateFormat, useTranslation } from '../../shared/i18n/hooks';
+import { interpolate } from '../../shared/i18n/format';
 
-function fmt(value: number | string | undefined): string {
-  if (value == null) return '—';
-  const num = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isFinite(num)) return '—';
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency', currency: 'VND', maximumFractionDigits: 0,
-  }).format(num);
-}
-
-function fmtDateTime(dateStr?: string): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleString('en-GB', {
-      day: 'numeric', month: 'short', year: 'numeric',
-      hour: '2-digit', minute: '2-digit'
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
-function StatusBadge({ status, isPayment = false }: { status: string, isPayment?: boolean }) {
+function StatusBadge({ status, label, isPayment = false }: { status: string, label: string, isPayment?: boolean }) {
   let color = 'bg-gray-100 text-gray-600';
   if (isPayment) {
     const isOk = ['PAID', 'COMPLETED', 'REFUNDED'].includes(status);
@@ -45,7 +26,7 @@ function StatusBadge({ status, isPayment = false }: { status: string, isPayment?
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.1em] ${color}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-      {status.replace(/_/g, ' ')}
+      {label}
     </span>
   );
 }
@@ -56,14 +37,27 @@ const BOOKING_STEPS = [
   'CHECKED_IN',
   'CHECKED_OUT',
   'COMPLETED'
-];
+] as const;
+
+const STEP_HINT_KEYS = {
+  PENDING_PAYMENT: 'account.detail.stepPending',
+  PAID: 'account.detail.stepPaid',
+  CHECKED_IN: 'account.detail.stepCheckedIn',
+  CHECKED_OUT: 'account.detail.stepCheckedOut',
+  COMPLETED: 'account.detail.stepCompleted',
+} as const;
 
 function getStepIndex(status: string) {
-  return BOOKING_STEPS.indexOf(status);
+  return (BOOKING_STEPS as readonly string[]).indexOf(status);
 }
 
 export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const { t, tOr } = useTranslation();
+  const { formatCurrency } = useCurrency();
+  const { formatDate, formatDateTime } = useDateFormat();
+  const bookingStatusLabel = (status: string) => tOr(`bookings.status.${status}`, status.replace(/_/g, ' '));
+  const paymentStatusLabel = (status: string) => tOr(`account.paymentStatus.${status}`, status.replace(/_/g, ' '));
 
   const { data: booking, isLoading, error, refetch } = useQuery({
     queryKey: ['booking', bookingId],
@@ -95,7 +89,7 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
   const paymentStatus = latestPayment ? latestPayment.status : 'PENDING';
 
   if (isLoading) {
-    return <div className="p-10 text-center text-brand-ink/50">Loading booking details...</div>;
+    return <div className="p-10 text-center text-brand-ink/50">{t('account.detail.loading')}</div>;
   }
 
   if (error || !booking) {
@@ -112,20 +106,20 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <Link href="/account/bookings" className="text-sm text-brand-forest hover:underline mb-2 inline-block">
-            ← Back to Bookings
+            {t('account.detail.back')}
           </Link>
-          <h1 className="text-3xl font-semibold text-brand-charcoal">Booking #{booking.id}</h1>
-          <p className="text-sm text-brand-ink/60 mt-1">Placed on {fmtDateTime(booking.createdAt)}</p>
+          <h1 className="text-3xl font-semibold text-brand-charcoal">{interpolate(t('account.bookingNumber'), { id: booking.id })}</h1>
+          <p className="text-sm text-brand-ink/60 mt-1">{interpolate(t('account.detail.placedOn'), { date: formatDateTime(booking.createdAt) })}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-col items-end">
-             <span className="text-xs text-brand-ink/60 uppercase tracking-widest font-semibold mb-1">Booking Status</span>
-             <StatusBadge status={booking.status} />
+             <span className="text-xs text-brand-ink/60 uppercase tracking-widest font-semibold mb-1">{t('account.detail.bookingStatus')}</span>
+             <StatusBadge status={booking.status} label={bookingStatusLabel(booking.status)} />
           </div>
           <div className="h-8 w-px bg-brand-stone mx-2"></div>
           <div className="flex flex-col items-end">
-             <span className="text-xs text-brand-ink/60 uppercase tracking-widest font-semibold mb-1">Payment Status</span>
-             <StatusBadge status={paymentStatus} isPayment={true} />
+             <span className="text-xs text-brand-ink/60 uppercase tracking-widest font-semibold mb-1">{t('account.detail.paymentStatus')}</span>
+             <StatusBadge status={paymentStatus} label={paymentStatusLabel(paymentStatus)} isPayment={true} />
           </div>
         </div>
       </div>
@@ -138,7 +132,7 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
 
           {/* Timeline Section */}
           <section className="bg-brand-paper rounded-[1.5rem] p-6 sm:p-8 shadow-[0_4px_24px_rgba(32,52,43,0.05)]">
-            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">Status Timeline</h2>
+            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">{t('account.detail.timeline')}</h2>
             
             <div className="relative border-l border-brand-stone ml-3 space-y-8">
               {BOOKING_STEPS.map((step, idx) => {
@@ -149,24 +143,20 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
                  if (isErrStatus && idx > currentIdx && step !== 'PENDING_PAYMENT') return null;
                  
                  // Find matching timeline entry to show timestamp
-                 const logEntry = timeline?.find(t => t.toStatus === step);
+                 const logEntry = timeline?.find((entry) => entry.toStatus === step);
                  
                  return (
                    <div key={step} className={`relative pl-8 ${isCompleted ? 'opacity-100' : 'opacity-40'}`}>
                       <div className={`absolute -left-[9px] top-1 h-4 w-4 rounded-full border-2 border-brand-paper ${isCompleted ? 'bg-brand-forest' : 'bg-brand-stone'}`}></div>
                       <p className="text-sm font-bold text-brand-charcoal uppercase tracking-wider">
-                        {step.replace(/_/g, ' ')}
+                        {bookingStatusLabel(step)}
                       </p>
                       {logEntry && (
-                         <p className="text-xs text-brand-ink/60 mt-1">{fmtDateTime(logEntry.createdAt)}</p>
+                         <p className="text-xs text-brand-ink/60 mt-1">{formatDateTime(logEntry.createdAt)}</p>
                       )}
                       {isCurrent && !isErrStatus && (
                          <p className="text-sm text-brand-ink/80 mt-2 bg-brand-sand p-3 rounded-xl border border-brand-stone/50">
-                           {step === 'PENDING_PAYMENT' ? 'Awaiting payment confirmation.' :
-                            step === 'PAID' ? 'Payment confirmed. Awaiting check in.' :
-                            step === 'CHECKED_IN' ? 'Guest is currently checked in.' :
-                            step === 'CHECKED_OUT' ? 'Guest checked out. Awaiting final completion.' :
-                            'Stay is completed.'}
+                           {t(STEP_HINT_KEYS[step])}
                          </p>
                       )}
                    </div>
@@ -177,10 +167,10 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
                  <div className="relative pl-8">
                     <div className="absolute -left-[9px] top-1 h-4 w-4 rounded-full border-2 border-brand-paper bg-red-500"></div>
                     <p className="text-sm font-bold text-red-600 uppercase tracking-wider">
-                      {booking.status.replace(/_/g, ' ')}
+                      {bookingStatusLabel(booking.status)}
                     </p>
                     <p className="text-sm text-brand-ink/80 mt-2 bg-red-50 p-3 rounded-xl border border-red-100">
-                      Booking was marked as {booking.status.replace(/_/g, ' ')}.
+                      {interpolate(t('account.detail.markedAs'), { status: bookingStatusLabel(booking.status) })}
                     </p>
                  </div>
               )}
@@ -189,27 +179,27 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
 
           {/* Details Section */}
           <section className="bg-brand-paper rounded-[1.5rem] p-6 sm:p-8 shadow-[0_4px_24px_rgba(32,52,43,0.05)]">
-            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">Stay Information</h2>
+            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">{t('account.detail.stayInfo')}</h2>
             <div className="grid sm:grid-cols-2 gap-6 text-sm">
               <div>
-                <dt className="text-brand-ink/60">Check-in</dt>
-                <dd className="font-medium text-brand-charcoal mt-1">{booking.checkInDate}</dd>
+                <dt className="text-brand-ink/60">{t('bookings.checkIn')}</dt>
+                <dd className="font-medium text-brand-charcoal mt-1">{formatDate(booking.checkInDate)}</dd>
               </div>
               <div>
-                <dt className="text-brand-ink/60">Check-out</dt>
-                <dd className="font-medium text-brand-charcoal mt-1">{booking.checkOutDate}</dd>
+                <dt className="text-brand-ink/60">{t('bookings.checkOut')}</dt>
+                <dd className="font-medium text-brand-charcoal mt-1">{formatDate(booking.checkOutDate)}</dd>
               </div>
               <div>
-                <dt className="text-brand-ink/60">Guests</dt>
+                <dt className="text-brand-ink/60">{t('bookings.guests')}</dt>
                 <dd className="font-medium text-brand-charcoal mt-1">{booking.guests || '—'}</dd>
               </div>
               <div>
-                <dt className="text-brand-ink/60">Guest Name</dt>
+                <dt className="text-brand-ink/60">{t('account.detail.guestName')}</dt>
                 <dd className="font-medium text-brand-charcoal mt-1">{booking.guestName}</dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-brand-ink/60">Notes</dt>
-                <dd className="font-medium text-brand-charcoal mt-1">{booking.notes || 'No special requests.'}</dd>
+                <dt className="text-brand-ink/60">{t('account.detail.notes')}</dt>
+                <dd className="font-medium text-brand-charcoal mt-1">{booking.notes || t('account.detail.noNotes')}</dd>
               </div>
             </div>
           </section>
@@ -218,21 +208,21 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
         <div className="space-y-8">
           {/* Summary Section */}
           <section className="bg-brand-paper rounded-[1.5rem] p-6 shadow-[0_4px_24px_rgba(32,52,43,0.05)]">
-            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">Summary</h2>
+            <h2 className="text-xl font-semibold text-brand-charcoal mb-6">{t('account.detail.summary')}</h2>
             <dl className="space-y-4 text-sm">
               <div className="flex justify-between">
-                <dt className="text-brand-ink/60">Subtotal</dt>
-                <dd className="text-brand-charcoal">{fmt(booking.totalPrice)}</dd>
+                <dt className="text-brand-ink/60">{t('account.detail.subtotal')}</dt>
+                <dd className="text-brand-charcoal">{formatCurrency(booking.totalPrice)}</dd>
               </div>
               {booking.discountAmount > 0 && (
                 <div className="flex justify-between text-brand-forest">
-                  <dt>Discount</dt>
-                  <dd>-{fmt(booking.discountAmount)}</dd>
+                  <dt>{t('account.detail.discount')}</dt>
+                  <dd>-{formatCurrency(booking.discountAmount)}</dd>
                 </div>
               )}
               <div className="flex justify-between border-t border-brand-stone pt-4 font-semibold text-base">
-                <dt className="text-brand-charcoal">Total</dt>
-                <dd className="text-brand-charcoal">{fmt(booking.totalPrice - (booking.discountAmount || 0))}</dd>
+                <dt className="text-brand-charcoal">{t('bookings.total')}</dt>
+                <dd className="text-brand-charcoal" data-testid="booking-detail-total">{formatCurrency(booking.totalPrice - (booking.discountAmount || 0))}</dd>
               </div>
             </dl>
             
@@ -244,7 +234,7 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
                   rel="noopener noreferrer"
                   className="inline-flex h-12 w-full items-center justify-center rounded-full border border-brand-forest text-xs font-semibold uppercase tracking-[0.14em] text-brand-forest transition hover:bg-brand-forest hover:text-white"
                 >
-                  Download Invoice (PDF)
+                  {t('account.detail.invoice')}
                 </a>
               </div>
             )}
@@ -252,21 +242,21 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
 
           {canReview && (
             <section className="bg-brand-forest/5 rounded-[1.5rem] p-6 shadow-sm border border-brand-forest/20 text-center">
-               <h3 className="text-brand-forest font-semibold mb-2">How was your stay?</h3>
-               <p className="text-sm text-brand-ink/70 mb-4">Share your experience to help other guests make better choices.</p>
+               <h3 className="text-brand-forest font-semibold mb-2">{t('account.detail.reviewPrompt')}</h3>
+               <p className="text-sm text-brand-ink/70 mb-4">{t('account.detail.reviewPromptDesc')}</p>
                <button
                   onClick={() => setShowReviewModal(true)}
                   className="w-full inline-flex h-12 items-center justify-center rounded-full bg-brand-forest px-6 text-xs font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-brand-forest-deep"
                >
-                  Leave a Review
+                  {t('account.detail.leaveReview')}
                </button>
             </section>
           )}
           {reviewData?.existing && (
             <section className="bg-brand-paper rounded-[1.5rem] p-6 shadow-[0_4px_24px_rgba(32,52,43,0.05)] border border-brand-stone text-center">
-               <h3 className="text-brand-charcoal font-semibold mb-2">Thanks for your feedback!</h3>
-               <p className="text-sm text-brand-ink/70 mb-4">You rated this stay {'★'.repeat(reviewData.existing.rating)}</p>
-               <Link href="/account/reviews" className="text-sm font-semibold text-brand-forest hover:underline">View my reviews →</Link>
+               <h3 className="text-brand-charcoal font-semibold mb-2">{t('account.detail.thanks')}</h3>
+               <p className="text-sm text-brand-ink/70 mb-4">{t('account.detail.youRated')} {'★'.repeat(reviewData.existing.rating)}</p>
+               <Link href="/account/reviews" className="text-sm font-semibold text-brand-forest hover:underline">{t('account.detail.viewReviews')}</Link>
             </section>
           )}
         </div>
@@ -275,7 +265,7 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
       {showReviewModal && (
         <ReviewForm 
            bookingId={booking.id} 
-           roomName={`Room ${booking.room?.roomNumber}`} 
+           roomName={`Villa ${booking.room?.roomNumber ?? ''}`.trim()} 
            onClose={() => setShowReviewModal(false)} 
         />
       )}

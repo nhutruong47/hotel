@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { formatCurrency, type BookingDraft } from './bookingUtils';
-import { useTranslation } from '../../shared/i18n/hooks';
+import { type BookingDraft } from './bookingUtils';
+import { useCurrency, useDateFormat, useTranslation } from '../../shared/i18n/hooks';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { DomesticPaymentPanel } from './DomesticPaymentPanel';
 import { GATEWAY_NAMES, parseGatewayReturn } from './domesticPayment';
@@ -46,7 +46,11 @@ function readSuccess(): BookingSuccess | null {
 }
 
 export const BookingSuccessPage = () => {
-  const { t } = useTranslation();
+  const { t, tOr } = useTranslation();
+  // Booking amounts are VND; this follows the guest's VND/USD setting like the rest of the site.
+  const { formatCurrency } = useCurrency();
+  const { formatDate } = useDateFormat();
+  const statusLabel = (status?: string | null) => (status ? tOr(`bookings.status.${status}`, status) : '—');
   const params = useSearchParams();
   const gatewayReturn = useMemo(() => parseGatewayReturn(params), [params]);
   const stored = useMemo(() => readSuccess(), []);
@@ -180,16 +184,16 @@ export const BookingSuccessPage = () => {
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('booking.status')}</dt>
                 <dd className="mt-1 text-brand-ink/62">
-                  {bookingDetail ? bookingDetail.status : initialBooking.status}
+                  {statusLabel(bookingDetail ? bookingDetail.status : initialBooking.status)}
                 </dd>
               </div>
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('booking.dates')}</dt>
-                <dd className="mt-1 text-brand-ink/62">{initialBooking.checkIn} {t('common.to')} {initialBooking.checkOut}</dd>
+                <dd className="mt-1 text-brand-ink/62">{formatDate(initialBooking.checkIn)} {t('common.to')} {formatDate(initialBooking.checkOut)}</dd>
               </div>
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('booking.total')}</dt>
-                <dd className="mt-1 text-brand-ink/62">{formatCurrency(initialBooking.total)}</dd>
+                <dd className="mt-1 text-brand-ink/62" data-testid="booking-success-total">{formatCurrency(initialBooking.total)}</dd>
               </div>
               <div>
                 <dt className="font-semibold text-brand-charcoal">{t('forms.email')}</dt>

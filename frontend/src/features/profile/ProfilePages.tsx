@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
-import { useTranslation } from '../../shared/i18n/hooks';
+import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
 
 type SessionUser = {
   id: number;
@@ -129,17 +129,9 @@ export const ProfilePage = () => {
   );
 };
 
-function formatCurrency(value: number | string): string {
-  const num = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isFinite(num)) return '—';
-  if (Math.abs(num) < 100000) {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: num % 1 === 0 ? 0 : 2 }).format(num);
-  }
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(num);
-}
-
 export const MyBookingsPage = () => {
   const { t } = useTranslation();
+  const { formatCurrency } = useCurrency();
   const router = useRouter();
   const query = useQuery({
     queryKey: ['my-bookings'],
@@ -233,6 +225,7 @@ type WishlistItem = {
 
 export const WishlistPage = () => {
   const { t } = useTranslation();
+  const { formatCurrency } = useCurrency();
   const router = useRouter();
   const queryClient = useQueryClient();
   const query = useQuery({

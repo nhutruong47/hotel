@@ -3,56 +3,8 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
-
-const FAQS = [
-  {
-    category: 'Booking',
-    items: [
-      {
-        q: 'How do I make a reservation?',
-        a: 'Browse our villas, select your dates, and click "Book Now". You will receive a confirmation email once our team reviews and approves your booking.',
-      },
-      {
-        q: 'How long does booking approval take?',
-        a: 'Our team typically reviews and responds to booking requests within 2-4 hours during business hours (7 AM – 10 PM). You will receive an email notification immediately after approval.',
-      },
-      {
-        q: 'Can I modify my booking dates?',
-        a: 'Date modifications are subject to availability. Please contact us directly via the Support form or by phone and our team will assist you promptly.',
-      },
-    ],
-  },
-  {
-    category: 'Cancellation & Refunds',
-    items: [
-      {
-        q: 'What is the cancellation policy?',
-        a: 'Cancellations made 7+ days before check-in receive a full refund. Cancellations made 3-7 days prior receive a 50% refund. Cancellations within 72 hours are non-refundable. Special conditions may apply during peak seasons.',
-      },
-      {
-        q: 'How long does a refund take?',
-        a: 'Approved refunds are processed within 5-7 business days and returned to your original payment method. Bank processing times may vary.',
-      },
-      {
-        q: 'What happens if the property cancels my booking?',
-        a: 'In the rare event we must cancel your booking, you will receive a full refund and our team will work with you to find an alternative or offer compensation.',
-      },
-    ],
-  },
-  {
-    category: 'During Your Stay',
-    items: [
-      {
-        q: 'What time is check-in and check-out?',
-        a: 'Standard check-in is 2:00 PM and check-out is 12:00 PM (noon). Early check-in and late check-out may be arranged based on availability — please contact us in advance.',
-      },
-      {
-        q: 'Is airport transfer available?',
-        a: 'Yes, we offer private airport transfer services. Please contact our concierge team when making your booking to arrange pick-up.',
-      },
-    ],
-  },
-];
+import { useTranslation } from '../../shared/i18n/hooks';
+import { filterFaqs, SUPPORT_FAQS } from './supportFaqs';
 
 export function SupportPage() {
   const [openFaq, setOpenFaq] = useState<string | null>(null);
@@ -60,25 +12,20 @@ export function SupportPage() {
   const [formState, setFormState] = useState({ subject: '', category: '', message: '', name: '', email: '' });
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
   const [submitOk, setSubmitOk] = useState(false);
+  const { t, lang } = useTranslation();
 
-  const filteredFAQS = FAQS.map((cat) => ({
-    ...cat,
-    items: cat.items.filter((item) =>
-      item.q.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.a.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-  })).filter((cat) => cat.items.length > 0);
+  const filteredFAQS = filterFaqs(SUPPORT_FAQS[lang], searchQuery);
 
   const submitMutation = useMutation<{ message: string }, ApiError, typeof formState>({
     mutationFn: (body) => api.post<{ message: string }>(API_PATHS.contact, body),
-    onSuccess: (data) => {
+    onSuccess: () => {
       setSubmitOk(true);
-      setSubmitMsg(data.message || 'Your message has been sent. We will get back to you shortly.');
+      setSubmitMsg(t('account.support.sent'));
       setFormState({ subject: '', category: '', message: '', name: '', email: '' });
     },
-    onError: (err) => {
+    onError: () => {
       setSubmitOk(false);
-      setSubmitMsg(err.message || 'Failed to send message. Please try again.');
+      setSubmitMsg(t('account.support.failed'));
     },
   });
 
@@ -86,7 +33,7 @@ export function SupportPage() {
     e.preventDefault();
     if (!formState.message.trim() || !formState.name.trim() || !formState.email.trim()) {
       setSubmitOk(false);
-      setSubmitMsg('Please fill in all required fields.');
+      setSubmitMsg(t('account.support.required'));
       return;
     }
     submitMutation.mutate(formState);
@@ -97,8 +44,8 @@ export function SupportPage() {
   return (
     <div>
       <div className="mb-7">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">Account</p>
-        <h1 className="mt-2 text-4xl text-brand-charcoal sm:text-5xl">Support</h1>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-sage">{t('account.eyebrow')}</p>
+        <h1 className="mt-2 text-4xl text-brand-charcoal sm:text-5xl">{t('account.support.title')}</h1>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -106,28 +53,28 @@ export function SupportPage() {
         <div className="space-y-6">
           {/* FAQ */}
           <div className="rounded-2xl bg-brand-paper p-6 shadow-[0_4px_24px_rgba(32,52,43,0.07)] sm:p-8">
-            <h2 className="text-xl font-semibold text-brand-charcoal">Frequently Asked Questions</h2>
+            <h2 className="text-xl font-semibold text-brand-charcoal">{t('account.support.faqTitle')}</h2>
             
             <div className="mt-4">
               <input 
                 type="text" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search FAQs..."
+                placeholder={t('account.support.search')}
                 className="h-10 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all"
               />
             </div>
 
             <div className="mt-6 space-y-6">
               {filteredFAQS.length === 0 && (
-                <p className="text-sm text-brand-ink/60">No FAQs found matching your search.</p>
+                <p className="text-sm text-brand-ink/60">{t('account.support.noResults')}</p>
               )}
               {filteredFAQS.map((cat) => (
-                <div key={cat.category}>
+                <div key={cat.id}>
                   <p className="mb-3 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-brand-sage">{cat.category}</p>
                   <div className="space-y-2">
                     {cat.items.map((item) => {
-                      const id = `${cat.category}-${item.q}`;
+                      const id = `${cat.id}-${item.q}`;
                       const isOpen = openFaq === id;
                       return (
                         <div key={id} className="overflow-hidden rounded-xl border border-brand-ink/6">
@@ -160,47 +107,47 @@ export function SupportPage() {
 
           {/* Contact Form */}
           <div className="rounded-2xl bg-brand-paper p-6 shadow-[0_4px_24px_rgba(32,52,43,0.07)] sm:p-8">
-            <h2 className="text-xl font-semibold text-brand-charcoal">Send a Message</h2>
-            <p className="mt-1 text-sm text-brand-ink/60">We typically respond within 2-4 hours during business hours.</p>
+            <h2 className="text-xl font-semibold text-brand-charcoal">{t('account.support.sendTitle')}</h2>
+            <p className="mt-1 text-sm text-brand-ink/60">{t('account.support.sendDesc')}</p>
 
             <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-sm font-semibold text-brand-charcoal">Name *</span>
-                  <input value={formState.name} onChange={(e) => setFormState({ ...formState, name: e.target.value })} required className={inputCls} placeholder="Your full name" />
+                  <span className="text-sm font-semibold text-brand-charcoal">{t('account.support.name')}</span>
+                  <input value={formState.name} onChange={(e) => setFormState({ ...formState, name: e.target.value })} required className={inputCls} placeholder={t('account.support.namePlaceholder')} />
                 </label>
                 <label className="block">
-                  <span className="text-sm font-semibold text-brand-charcoal">Email *</span>
+                  <span className="text-sm font-semibold text-brand-charcoal">{t('account.support.email')}</span>
                   <input type="email" value={formState.email} onChange={(e) => setFormState({ ...formState, email: e.target.value })} required className={inputCls} placeholder="your@email.com" />
                 </label>
               </div>
 
               <label className="block">
-                <span className="text-sm font-semibold text-brand-charcoal">Category</span>
+                <span className="text-sm font-semibold text-brand-charcoal">{t('account.support.category')}</span>
                 <select value={formState.category} onChange={(e) => setFormState({ ...formState, category: e.target.value })} className={inputCls}>
-                  <option value="">Select a topic…</option>
-                  <option value="booking">Booking Question</option>
-                  <option value="cancellation">Cancellation & Refund</option>
-                  <option value="payment">Payment Issue</option>
-                  <option value="checkin">Check-In / Check-Out</option>
-                  <option value="general">General Enquiry</option>
+                  <option value="">{t('account.support.categoryPlaceholder')}</option>
+                  <option value="booking">{t('account.support.catBooking')}</option>
+                  <option value="cancellation">{t('account.support.catCancellation')}</option>
+                  <option value="payment">{t('account.support.catPayment')}</option>
+                  <option value="checkin">{t('account.support.catCheckin')}</option>
+                  <option value="general">{t('account.support.catGeneral')}</option>
                 </select>
               </label>
 
               <label className="block">
-                <span className="text-sm font-semibold text-brand-charcoal">Subject</span>
-                <input value={formState.subject} onChange={(e) => setFormState({ ...formState, subject: e.target.value })} className={inputCls} placeholder="Brief summary of your issue" />
+                <span className="text-sm font-semibold text-brand-charcoal">{t('account.support.subject')}</span>
+                <input value={formState.subject} onChange={(e) => setFormState({ ...formState, subject: e.target.value })} className={inputCls} placeholder={t('account.support.subjectPlaceholder')} />
               </label>
 
               <label className="block">
-                <span className="text-sm font-semibold text-brand-charcoal">Message *</span>
+                <span className="text-sm font-semibold text-brand-charcoal">{t('account.support.message')}</span>
                 <textarea
                   value={formState.message}
                   onChange={(e) => setFormState({ ...formState, message: e.target.value })}
                   required
                   rows={5}
                   className="mt-2 w-full rounded-[1.25rem] border border-brand-stone bg-brand-white p-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all"
-                  placeholder="Please describe your question or issue in detail…"
+                  placeholder={t('account.support.messagePlaceholder')}
                 />
               </label>
 
@@ -215,7 +162,7 @@ export function SupportPage() {
                 disabled={submitMutation.isPending}
                 className="rounded-full bg-brand-forest px-7 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white transition hover:bg-brand-forest-deep disabled:opacity-50"
               >
-                {submitMutation.isPending ? 'Sending…' : 'Send Message'}
+                {submitMutation.isPending ? t('account.support.sending') : t('account.support.send')}
               </button>
             </form>
           </div>
@@ -225,13 +172,13 @@ export function SupportPage() {
         <div className="space-y-5">
           {/* Direct contact */}
           <div className="rounded-2xl bg-brand-paper p-6 shadow-[0_4px_24px_rgba(32,52,43,0.07)]">
-            <h2 className="text-lg font-semibold text-brand-charcoal">Contact Us Directly</h2>
-            <p className="mt-1 text-xs text-brand-ink/55">Available 7 AM – 10 PM, 7 days a week.</p>
+            <h2 className="text-lg font-semibold text-brand-charcoal">{t('account.support.contactTitle')}</h2>
+            <p className="mt-1 text-xs text-brand-ink/55">{t('account.support.contactHours')}</p>
 
             <div className="mt-5 space-y-4">
               {[
                 {
-                  label: 'Phone',
+                  label: t('account.support.phone'),
                   value: '+84 901 234 567',
                   href: 'tel:+84901234567',
                   icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.41 2 2 0 0 1 3.6 1.2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>,
@@ -270,12 +217,12 @@ export function SupportPage() {
 
           {/* Quick links */}
           <div className="rounded-2xl bg-brand-paper p-6 shadow-[0_4px_24px_rgba(32,52,43,0.07)]">
-            <h2 className="text-lg font-semibold text-brand-charcoal">Quick Actions</h2>
+            <h2 className="text-lg font-semibold text-brand-charcoal">{t('account.support.quickActions')}</h2>
             <div className="mt-4 space-y-2">
               {[
-                { label: 'View My Bookings', href: '/account/bookings' },
-                { label: 'Manage Profile',    href: '/account/profile' },
-                { label: 'Browse Villas',     href: '/villas' },
+                { label: t('account.support.quickBookings'), href: '/account/bookings' },
+                { label: t('account.support.quickProfile'),  href: '/account/profile' },
+                { label: t('account.support.quickVillas'),   href: '/villas' },
               ].map(({ label, href }) => (
                 <a
                   key={label}
@@ -296,8 +243,8 @@ export function SupportPage() {
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
             </div>
-            <p className="mt-3 text-sm font-semibold text-brand-charcoal">Live Chat — Coming Soon</p>
-            <p className="mt-1 text-xs text-brand-ink/50">Real-time concierge support will be available here.</p>
+            <p className="mt-3 text-sm font-semibold text-brand-charcoal">{t('account.support.chatSoon')}</p>
+            <p className="mt-1 text-xs text-brand-ink/50">{t('account.support.chatSoonDesc')}</p>
           </div>
         </div>
       </div>

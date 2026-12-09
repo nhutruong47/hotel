@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
-import { useTranslation, useCurrency } from '../../shared/i18n/hooks';
+import { useTranslation, useCurrency, useDateFormat, type TranslationKey } from '../../shared/i18n/hooks';
+import { interpolate } from '../../shared/i18n/format';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -43,19 +44,6 @@ type TabKey = 'all' | 'upcoming' | 'current' | 'completed' | 'cancelled';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-// Removed local fmt
-
-function fmtDate(dateStr?: string): string {
-  if (!dateStr) return '—';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-GB', {
-      day: 'numeric', month: 'short', year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
 function nights(checkIn: string, checkOut: string): number {
   const a = new Date(checkIn).getTime();
   const b = new Date(checkOut).getTime();
@@ -73,13 +61,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   NO_SHOW:         { label: 'No Show',         color: 'bg-red-100 text-red-700' },
 };
 
-function StatusBadge({ status, t }: { status: string; t: any }) {
+function StatusBadge({ status }: { status: string }) {
+  const { tOr } = useTranslation();
   const cfg = STATUS_CONFIG[status] ?? { label: status, color: 'bg-gray-100 text-gray-600' };
-  const translatedLabel = t(`bookings.status.${status}`) || cfg.label;
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.1em] ${cfg.color}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-      {translatedLabel !== `bookings.status.${status}` ? translatedLabel : cfg.label}
+      {tOr(`bookings.status.${status}`, cfg.label)}
     </span>
   );
 }
@@ -132,7 +120,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
         </Link>
         <button
           onClick={() => {
-            if (confirm('Cancel this booking?')) cancelMutation.mutate();
+            if (confirm(t('account.bookingsList.cancelConfirm'))) cancelMutation.mutate();
           }}
           disabled={cancelMutation.isPending}
           className="inline-flex items-center rounded-full border border-red-200 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-red-600 transition hover:bg-red-50 disabled:opacity-50"
@@ -160,7 +148,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
           {t('bookings.leaveReview')}
         </Link>
         <button
-          onClick={() => { if (confirm('Cancel this booking? Cancellation policies apply.')) cancelMutation.mutate(); }}
+          onClick={() => { if (confirm(t('account.bookingsList.cancelConfirmPolicy'))) cancelMutation.mutate(); }}
           disabled={cancelMutation.isPending}
           className="inline-flex items-center rounded-full border border-red-200 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-red-600 transition hover:bg-red-50 disabled:opacity-50"
         >
@@ -178,13 +166,13 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
           className="inline-flex items-center gap-1.5 rounded-full bg-brand-forest px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-brand-white transition hover:bg-brand-forest-deep"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.41 2 2 0 0 1 3.6 1.2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          Contact Reception
+          {t('account.bookingsList.contactReception')}
         </a>
         <Link
           href="/contact"
           className="inline-flex items-center rounded-full border border-brand-stone px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-brand-ink transition hover:bg-brand-ink/5"
         >
-          Request Service
+          {t('account.bookingsList.requestService')}
         </Link>
       </div>
     );
@@ -223,7 +211,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
         </Link>
         {booking.refundAmount != null && Number(booking.refundAmount) > 0 && (
           <span className="inline-flex items-center rounded-full bg-amber-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-amber-700">
-            Refund: {formatCurrency(booking.refundAmount)}
+            {interpolate(t('account.bookingsList.refund'), { amount: formatCurrency(booking.refundAmount) })}
           </span>
         )}
       </div>
@@ -240,11 +228,12 @@ function BookingCard({ booking }: { booking: Booking }) {
   const nightsCount = nights(booking.checkInDate, booking.checkOutDate);
   const { t } = useTranslation();
   const { formatCurrency } = useCurrency();
+  const { formatDate } = useDateFormat();
 
   if (cancelled) {
     return (
       <div className="rounded-2xl border border-red-100 bg-red-50/50 p-5 text-sm text-red-700">
-        Booking #{booking.id} has been cancelled.
+        {interpolate(t('account.bookingsList.cancelledNotice'), { id: booking.id })}
       </div>
     );
   }
@@ -286,7 +275,7 @@ function BookingCard({ booking }: { booking: Booking }) {
             )
           )}
           <div className="pointer-events-none absolute bottom-2 left-2">
-            <StatusBadge status={booking.status} t={t} />
+            <StatusBadge status={booking.status} />
           </div>
         </div>
 
@@ -317,7 +306,7 @@ function BookingCard({ booking }: { booking: Booking }) {
           <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-brand-ink/70">
             <span className="flex items-center gap-1.5">
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              {fmtDate(booking.checkInDate)} → {fmtDate(booking.checkOutDate)}
+              {formatDate(booking.checkInDate)} → {formatDate(booking.checkOutDate)}
             </span>
             {booking.guests && (
               <span className="flex items-center gap-1.5">
@@ -334,9 +323,9 @@ function BookingCard({ booking }: { booking: Booking }) {
           {/* Booking timeline */}
           <div className="mt-4 flex items-center gap-0">
             {[
-              { label: 'Booked', done: true },
-              { label: 'Paid', done: ['PAID','CHECKED_IN','CHECKED_OUT','COMPLETED'].includes(booking.status) || !!booking.paidAt },
-              { label: 'Checked In', done: ['CHECKED_IN','CHECKED_OUT','COMPLETED'].includes(booking.status) },
+              { label: t('account.bookingsList.stepBooked'), done: true },
+              { label: t('account.bookingsList.stepPaid'), done: ['PAID','CHECKED_IN','CHECKED_OUT','COMPLETED'].includes(booking.status) || !!booking.paidAt },
+              { label: t('account.bookingsList.stepCheckedIn'), done: ['CHECKED_IN','CHECKED_OUT','COMPLETED'].includes(booking.status) },
             ].map((step, i) => (
               <div key={step.label} className="flex items-center">
                 <div className="flex flex-col items-center">
@@ -364,12 +353,12 @@ function BookingCard({ booking }: { booking: Booking }) {
 
 // ─── Tab Bar ──────────────────────────────────────────────────────────────────
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'all',       label: 'All' },
-  { key: 'upcoming',  label: 'Upcoming' },
-  { key: 'current',   label: 'Current Stay' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
+const TABS: { key: TabKey; labelKey: TranslationKey }[] = [
+  { key: 'all',       labelKey: 'account.bookingsList.tabAll' },
+  { key: 'upcoming',  labelKey: 'account.bookingsList.tabUpcoming' },
+  { key: 'current',   labelKey: 'account.bookingsList.tabCurrent' },
+  { key: 'completed', labelKey: 'account.bookingsList.tabCompleted' },
+  { key: 'cancelled', labelKey: 'account.bookingsList.tabCancelled' },
 ];
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -423,20 +412,20 @@ export function BookingsPage() {
 
       {/* Tabs */}
       <div className="flex gap-1 overflow-x-auto rounded-2xl bg-brand-paper p-1.5 shadow-[0_4px_20px_rgba(32,52,43,0.06)]">
-        {TABS.map((t) => {
-          const count = tabs[t.key]?.length ?? 0;
-          const isActive = tab === t.key;
+        {TABS.map((item) => {
+          const count = tabs[item.key]?.length ?? 0;
+          const isActive = tab === item.key;
           return (
             <button
-              key={t.key}
-              onClick={() => { setTab(t.key); setPage(1); }}
+              key={item.key}
+              onClick={() => { setTab(item.key); setPage(1); }}
               className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
                 isActive
                   ? 'bg-brand-forest text-brand-white shadow-sm'
                   : 'text-brand-ink/60 hover:bg-brand-ink/4 hover:text-brand-ink'
               }`}
             >
-              {t.label}
+              {t(item.labelKey)}
               {count > 0 && (
                 <span className={`rounded-full px-2 py-0.5 text-[0.6rem] font-bold ${
                   isActive ? 'bg-brand-white/20 text-brand-white' : 'bg-brand-ink/8 text-brand-ink/60'
@@ -457,7 +446,7 @@ export function BookingsPage() {
           </svg>
           <input
             type="search"
-            placeholder="Search by booking ID, villa, or guest name…"
+            placeholder={t('account.bookingsList.searchPlaceholder')}
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             className="h-11 w-full rounded-full border border-brand-stone bg-brand-paper pl-10 pr-4 text-sm placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest"
@@ -468,8 +457,8 @@ export function BookingsPage() {
           onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
           className="h-11 rounded-full border border-brand-stone bg-brand-paper px-4 text-sm text-brand-ink focus:border-brand-forest focus:outline-none"
         >
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
+          <option value="newest">{t('account.bookingsList.newest')}</option>
+          <option value="oldest">{t('account.bookingsList.oldest')}</option>
         </select>
       </div>
 
@@ -487,14 +476,14 @@ export function BookingsPage() {
               </svg>
             </div>
             <h2 className="mt-5 text-2xl text-brand-charcoal">
-              {search ? 'No results found' : t('bookings.noBookings')}
+              {search ? t('account.bookingsList.noResults') : t('bookings.noBookings')}
             </h2>
             <p className="mt-3 text-sm text-brand-ink/58">
               {search
-                ? 'Try a different search term.'
+                ? t('account.bookingsList.tryDifferent')
                 : tab === 'all'
                 ? t('bookings.subtitle')
-                : 'Nothing in this category yet.'}
+                : t('account.bookingsList.emptyCategory')}
             </p>
             {tab === 'all' && !search && (
               <Link

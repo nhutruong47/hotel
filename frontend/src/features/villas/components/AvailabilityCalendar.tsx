@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useDateFormat, useTranslation } from '../../../shared/i18n/hooks';
+import { interpolate, parseDate, toIsoDate } from '../../../shared/i18n/format';
 
 interface DateRange {
   checkIn: string;
@@ -19,33 +21,28 @@ interface AvailabilityCalendarProps {
   initialCheckOut?: string;
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
-];
+// API dates are calendar days ('yyyy-MM-dd'); read them as local midnight so they line up with the grid.
+function localDay(value: string): Date | null {
+  const date = parseDate(value);
+  if (!date) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
 
 function isDateInRange(date: Date, bookedDates: BookedDate[]): boolean {
   return bookedDates.some((bd) => {
-    const checkIn = new Date(bd.checkIn);
-    const checkOut = new Date(bd.checkOut);
-    return date > checkIn && date < checkOut;
+    const checkIn = localDay(bd.checkIn);
+    const checkOut = localDay(bd.checkOut);
+    return !!checkIn && !!checkOut && date > checkIn && date < checkOut;
   });
 }
 
 function isDateBooked(date: Date, bookedDates: BookedDate[]): boolean {
-  return bookedDates.some((bd) => {
-    const checkIn = new Date(bd.checkIn);
-    checkIn.setHours(0, 0, 0, 0);
-    const checkOut = new Date(bd.checkOut);
-    checkOut.setHours(0, 0, 0, 0);
-    return date.getTime() === checkIn.getTime();
-  });
+  return bookedDates.some((bd) => localDay(bd.checkIn)?.getTime() === date.getTime());
 }
 
-function formatDateDisplay(date: Date): string {
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
+// 2023-01-01 was a Sunday: the grid starts on Sunday.
+const WEEK_START = new Date(2023, 0, 1);
 
 export function AvailabilityCalendar({
   onDateSelect,
@@ -53,19 +50,32 @@ export function AvailabilityCalendar({
   initialCheckIn,
   initialCheckOut,
 }: AvailabilityCalendarProps) {
+  const { t } = useTranslation();
+  const { locale } = useDateFormat();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const formatDateDisplay = (date: Date) => date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  const weekdays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) =>
+      new Date(WEEK_START.getFullYear(), WEEK_START.getMonth(), WEEK_START.getDate() + i)
+        .toLocaleDateString(locale, { weekday: 'short' })),
+    [locale],
+  );
 
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
   const [selecting, setSelecting] = useState<'checkIn' | 'checkOut'>('checkIn');
   const [checkIn, setCheckIn] = useState<Date | null>(
-    initialCheckIn ? new Date(initialCheckIn) : null
+    initialCheckIn ? localDay(initialCheckIn) : null
   );
   const [checkOut, setCheckOut] = useState<Date | null>(
-    initialCheckOut ? new Date(initialCheckOut) : null
+    initialCheckOut ? localDay(initialCheckOut) : null
   );
+  const monthLabel = (() => {
+    const label = new Date(currentYear, currentMonth, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+    return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+  })();
 
   const days = useMemo(() => {
     const firstDay = new Date(currentYear, currentMonth, 1);
@@ -121,9 +131,8 @@ export function AvailabilityCalendar({
       } else {
         // Check if any booked date is between checkIn and selected date
         const hasConflict = bookedDates.some((bd) => {
-          const bdCheckIn = new Date(bd.checkIn);
-          const bdCheckOut = new Date(bd.checkOut);
-          return bdCheckIn > checkIn && bdCheckIn < date;
+          const bdCheckIn = localDay(bd.checkIn);
+          return !!bdCheckIn && bdCheckIn > checkIn && bdCheckIn < date;
         });
 
         if (hasConflict) {
@@ -134,8 +143,8 @@ export function AvailabilityCalendar({
           setCheckOut(date);
           setSelecting('checkIn');
           onDateSelect({
-            checkIn: checkIn.toISOString().split('T')[0],
-            checkOut: date.toISOString().split('T')[0],
+            checkIn: toIsoDate(checkIn),
+            checkOut: toIsoDate(date),
           });
         }
       }
@@ -175,13 +184,13 @@ export function AvailabilityCalendar({
       {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h3 className="text-xl font-semibold text-brand-charcoal">Select Dates</h3>
+          <h3 className="text-xl font-semibold text-brand-charcoal">{t('calendar.title')}</h3>
           <p className="mt-1 text-sm text-brand-ink/62">
             {checkIn && checkOut
-              ? `${formatDateDisplay(checkIn)} - ${formatDateDisplay(checkOut)} (${nights} nights)`
+              ? `${formatDateDisplay(checkIn)} - ${formatDateDisplay(checkOut)} (${interpolate(t('calendar.nights'), { n: nights })})`
               : selecting === 'checkIn'
-              ? 'Select check-in date'
-              : 'Select check-out date'}
+              ? t('calendar.selectCheckIn')
+              : t('calendar.selectCheckOut')}
           </p>
         </div>
         {(checkIn || checkOut) && (
@@ -189,7 +198,7 @@ export function AvailabilityCalendar({
             onClick={clearDates}
             className="text-sm text-brand-forest underline underline-offset-2 hover:text-brand-forest-deep"
           >
-            Clear
+            {t('calendar.clear')}
           </button>
         )}
       </div>
@@ -200,16 +209,20 @@ export function AvailabilityCalendar({
         <div>
           <div className="mb-4 flex items-center justify-between">
             <button
+              type="button"
               onClick={prevMonth}
+              aria-label={t('calendar.prevMonth')}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-brand-stone hover:bg-brand-sand"
             >
               ‹
             </button>
             <h4 className="text-lg font-semibold text-brand-charcoal">
-              {MONTHS[currentMonth]} {currentYear}
+              {monthLabel}
             </h4>
             <button
+              type="button"
               onClick={nextMonth}
+              aria-label={t('calendar.nextMonth')}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-brand-stone hover:bg-brand-sand"
             >
               ›
@@ -217,7 +230,7 @@ export function AvailabilityCalendar({
           </div>
 
           <div className="grid grid-cols-7 gap-1">
-            {DAYS.map((day) => (
+            {weekdays.map((day) => (
               <div key={day} className="py-2 text-center text-xs font-semibold text-brand-ink/50">
                 {day}
               </div>
@@ -262,16 +275,16 @@ export function AvailabilityCalendar({
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-xl bg-brand-sand/50 p-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand-ink/50">Check-in</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-brand-ink/50">{t('bookings.checkIn')}</p>
                 <p className={`text-lg ${checkIn ? 'text-brand-charcoal' : 'text-brand-ink/30'}`}>
-                  {checkIn ? formatDateDisplay(checkIn) : 'Select date'}
+                  {checkIn ? formatDateDisplay(checkIn) : t('calendar.selectDate')}
                 </p>
               </div>
               <span className="text-2xl text-brand-ink/20">→</span>
               <div className="text-right">
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand-ink/50">Check-out</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-brand-ink/50">{t('bookings.checkOut')}</p>
                 <p className={`text-lg ${checkOut ? 'text-brand-charcoal' : 'text-brand-ink/30'}`}>
-                  {checkOut ? formatDateDisplay(checkOut) : 'Select date'}
+                  {checkOut ? formatDateDisplay(checkOut) : t('calendar.selectDate')}
                 </p>
               </div>
             </div>
@@ -279,24 +292,24 @@ export function AvailabilityCalendar({
             {nights > 0 && (
               <div className="rounded-xl bg-brand-forest/10 p-4 text-center">
                 <p className="text-3xl font-bold text-brand-forest">{nights}</p>
-                <p className="text-sm text-brand-forest/70">nights selected</p>
+                <p className="text-sm text-brand-forest/70">{t('calendar.nightsSelected')}</p>
               </div>
             )}
 
             <div className="rounded-xl bg-brand-sand/30 p-4">
-              <p className="text-xs text-brand-ink/50">Legend</p>
+              <p className="text-xs text-brand-ink/50">{t('calendar.legend')}</p>
               <div className="mt-2 flex flex-wrap gap-3 text-xs">
                 <div className="flex items-center gap-1">
                   <div className="h-4 w-4 rounded bg-brand-forest" />
-                  <span>Selected</span>
+                  <span>{t('calendar.selected')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <div className="h-4 w-4 rounded bg-brand-sage/30" />
-                  <span>Range</span>
+                  <span>{t('calendar.range')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <div className="h-4 w-4 rounded bg-brand-coral/30 line-through" />
-                  <span>Unavailable</span>
+                  <span>{t('calendar.unavailable')}</span>
                 </div>
               </div>
             </div>

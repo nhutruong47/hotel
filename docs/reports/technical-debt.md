@@ -88,7 +88,7 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-16 | ✔ Đã xử lý | `feature/p1-security-payment` | `NEXT_PUBLIC_ENABLE_DEMO_LOGIN`; mật khẩu seed còn lại → TD-47 |
 | TD-17 | ⚠ Một phần | `feature/p1-security-payment` | Rate limiter: evict window hết hạn, chỉ áp `/api/**`, bucket nhạy cảm riêng (`RateLimitFilterTest`). Vẫn in-memory (session, rate limit, lockout) → P3/P5 |
 | TD-18 | ❌ Mở | — | P5 |
-| TD-39 | ⚠ Giảm tác động | `feature/p1-security-payment` | Dữ liệu chuyển sang VND (≥ 100.000) nên heuristic `<100000 = USD` không còn kích hoạt với giá villa; heuristic vẫn còn trong FE |
+| TD-39 | ✔ Đã xử lý | `feature/sync-pages-i18n-currency` | Heuristic bị gỡ: `shared/i18n/format.ts` `formatMoney(value, display, source='VND')` là bộ định dạng duy nhất; số USD marketing truyền `'USD'`; 5 formatter riêng đã xóa; `format.test.ts` |
 | TD-40 | ✔ Đã xử lý | `feature/p1-security-payment` | `SessionProvider.refresh` coi `user:null` từ server là chính thức |
 | TD-44 | ✔ Đã xử lý | `feature/p1-security-payment` | ADR-0009 Q6; `PricingPolicy` + seed VND + `CurrencySanityCheck`; `PricingPolicyTest`. Dữ liệu prod cần chuyển đổi khi deploy (R-26) |
 | TD-45 | ✔ Đã xử lý | `feature/p1-security-payment` | `InvoiceService` in Subtotal/Discount/Phí/VAT/Total bằng VND; không trừ giảm giá lần hai. Chưa có test PDF |
