@@ -28,6 +28,7 @@ Chi tiết lý do ở ADR-0013. Tóm tắt:
 | Đăng nhập Apple/Google | Token Apple không được kiểm tra chữ ký; tự gắn vào mọi tài khoản trùng email, kể cả ADMIN | Kiểm tra chữ ký RS256 qua JWKS + `iss`/`aud`/`exp` + `email_verified`; tài khoản staff không tự gắn (409); rate limit |
 | IPN VNPay/MoMo | Không so số tiền; ghi `PAID` cả khi booking đã hết hạn; MoMo lỗi 500 do CHECK DB; VNPay nhận phản hồi sai định dạng | So số tiền, khóa booking, idempotent; tiền sai/muộn được ghi nhận và gắn cờ đối soát; V26; phản hồi đúng spec VNPay/MoMo |
 | Khóa thông minh | Gửi id phòng làm lockId; lỗi thì phát PIN giả; thu hồi không xóa trên khóa | lockId thật theo villa; lỗi trả 502; thu hồi xóa PIN trên khóa |
+| Checkout: lựa chọn **Mock** | Hiện ở mọi môi trường, kể cả prod. Chỉ giả lập phía trình duyệt nhưng trang xác nhận ghi "Confirmed" | Chỉ hiện khi chạy `next dev` hoặc build với `NEXT_PUBLIC_ENABLE_MOCK_PAYMENT=true` (mặc định `false` trong Dockerfile, compose và CI). Trang xác nhận ghi đúng trạng thái chờ thanh toán |
 | Sandbox | Luôn giả lập khi thiếu cấu hình | Chỉ giả lập ở dev/test |
 | Lịch OTA | Tải URL bất kỳ (SSRF); block OTA không chặn đặt phòng; block cũ không bị xóa | Chặn URL nội bộ; block chặn đặt phòng; đồng bộ dọn block đã hủy |
 | Webhook MoMo / Resend | Bị bộ lọc CSRF chặn (403) với mọi callback thật; Resend không kiểm tra thời gian | Miễn CSRF (xác thực bằng chữ ký); Resend lệch tối đa 5 phút |
@@ -103,7 +104,6 @@ Xem bảng đầy đủ ở [deployment-guide.md §6 — Tích hợp bên ngoài
 
 ## 7. Hạn chế đã biết và việc tiếp theo
 
-- Lựa chọn **Mock** ở checkout vẫn hiện ở mọi môi trường. Nó chỉ giả lập phía trình duyệt: booking vẫn `PENDING_PAYMENT` và hết hạn như thường, nhưng trang xác nhận ghi "Confirmed". Nên ẩn ở prod.
 - Link MoMo chưa đặt hạn theo hold (VNPay đã có). Khách trả MoMo sau khi hold hết hạn thì tiền được ghi nhận để hoàn, booking không được xác nhận.
 - PostHog phía frontend chưa nhận key trong Docker build (Dockerfile chưa có `ARG NEXT_PUBLIC_POSTHOG_*`). Trước khi bật cần quyết định về đồng ý cookie/analytics.
 - Token Google chưa gắn `nonce` (R-30; token Apple đã có từ 2026-12-08). SSRF tồn dư do DNS rebinding (R-33). Overbooking OTA trong chu kỳ đồng bộ (R-34).

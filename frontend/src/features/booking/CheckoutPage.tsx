@@ -11,6 +11,7 @@ import { useSession } from '../../shared/auth/SessionProvider';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
 import { useDomesticMethods } from './DomesticPaymentPanel';
 import { DOMESTIC_METHOD_NAMES } from './domesticPayment';
+import { MOCK_PAYMENT_ENABLED, PAYMENT_GRID_COLS } from './paymentOptions';
 
 function readDraft(): BookingDraft | null {
   const raw = window.sessionStorage.getItem('nhu.bookingDraft');
@@ -167,7 +168,8 @@ export const CheckoutPage = () => {
               notes,
               paymentMethod: 'Mock Payment',
               bookingId,
-              status: 'Confirmed',
+              // The simulation proves nothing: the booking is still waiting for payment.
+              status: 'PENDING_PAYMENT',
             })
           );
           router.push(`/booking/success?ref=${reference}`);
@@ -273,7 +275,7 @@ export const CheckoutPage = () => {
             {/* Payment Method Selection */}
             <fieldset className="rounded-[1.5rem] bg-brand-white p-5">
               <legend className="text-sm font-semibold text-brand-charcoal">{t('booking.paymentPref')}</legend>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className={`mt-4 grid gap-3 ${PAYMENT_GRID_COLS[1 + (domesticAvailable ? 1 : 0) + (MOCK_PAYMENT_ENABLED ? 1 : 0)]}`}>
                 {/* Stripe Card Payment */}
                 <label className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'stripe' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
                   <input
@@ -310,8 +312,9 @@ export const CheckoutPage = () => {
                 </label>
                 ) : null}
                 
-                {/* Mock Payment (Dev only) */}
-                <label className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'mock' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
+                {/* Mock Payment: next dev or NEXT_PUBLIC_ENABLE_MOCK_PAYMENT=true only */}
+                {MOCK_PAYMENT_ENABLED ? (
+                <label data-testid="payment-option-mock" className={`flex cursor-pointer items-center gap-3 rounded-full border px-4 py-3 transition-colors ${paymentMethod === 'mock' ? 'border-brand-forest bg-brand-forest/5' : 'border-brand-stone hover:border-brand-sage'}`}>
                   <input
                     type="radio"
                     name="payment"
@@ -326,6 +329,7 @@ export const CheckoutPage = () => {
                     <span className="text-xs text-brand-ink/62">Testing Only</span>
                   </div>
                 </label>
+                ) : null}
               </div>
               
               {/* Payment Instructions */}
