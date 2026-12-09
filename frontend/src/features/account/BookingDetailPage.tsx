@@ -6,6 +6,7 @@ import { api, API_PATHS } from '../../shared/api/client';
 import { notFound } from 'next/navigation';
 import { useState } from 'react';
 import { ReviewForm } from './components/ReviewForm';
+import { GuestLuxuryStayPanel } from './components/GuestLuxuryStayPanel';
 
 function fmt(value: number | string | undefined): string {
   if (value == null) return '—';
@@ -264,6 +265,8 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
           )}
         </div>
       </div>
+
+      <GuestLuxuryStayPanel bookingId={booking.id} status={booking.status} />
       
       {showReviewModal && (
         <ReviewForm 

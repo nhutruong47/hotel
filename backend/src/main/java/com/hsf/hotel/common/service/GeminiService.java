@@ -1,9 +1,11 @@
 package com.hsf.hotel.common.service;
 
+import com.hsf.hotel.integration.weather.WeatherService;
 import com.hsf.hotel.room.model.Room;
 import com.hsf.hotel.room.repository.RoomRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,12 @@ public class GeminiService {
     private final String model;
     private final WebClient webClient;
     private final RoomRepository roomRepository;
+    private WeatherService weatherService;
+
+    @Autowired(required = false)
+    public void setWeatherService(WeatherService weatherService) {
+        this.weatherService = weatherService;
+    }
 
     /** ADR-0009 Q6: quoted to guests in VND, same value the booking engine charges. */
     @Value("${app.pricing.extra-guest-fee-per-night:625000}")
@@ -68,9 +76,16 @@ public class GeminiService {
                         room.getDescription() != null ? room.getDescription() : ""))
                 .collect(Collectors.joining("\n"));
 
+        String weatherContext = weatherService != null
+                ? weatherService.getWeatherPromptSummary()
+                : "Thời tiết Đà Lạt mát mẻ quanh năm (15-22°C).";
+
         String prompt = String.format("""
                 Bạn là Nhu AI Concierge — Chuyên viên tư vấn lưu trú cao cấp tại Nhu Villas (Khu nghỉ dưỡng biệt thự riêng tư tại Hồ Tuyền Lâm, Đà Lạt).
                 
+                THỜI TIẾT & TRẢI NGHIỆM TẠI RESORT:
+                %s
+
                 THÔNG TIN VILLA HIỆN CÓ:
                 %s
 
@@ -86,9 +101,9 @@ public class GeminiService {
                 HƯỚNG DẪN TRẢ LỜI:
                 1. Tư vấn lịch thiệp, sang trọng, ấm áp bằng tiếng Việt.
                 2. Gợi ý 1-2 căn biệt thự phù hợp nhất với nhu cầu, nêu rõ ưu điểm, sức chứa và giá cả.
-                3. Đính kèm đường dẫn xem chi tiết (ví dụ: /villas/garden-pool-villa-da-lat).
+                3. Đính kèm đường dẫn xem chi tiết (ví dụ: /villas/garden-pool-villa-da-lat) và gợi ý 1 trải nghiệm phù hợp thời tiết.
                 4. Tuyệt đối không bịa đặt biệt thự hoặc giá cả không có trong danh sách trên.
-                """, roomsContext,
+                """, weatherContext, roomsContext,
                 String.format(java.util.Locale.US, "%,.0f", extraGuestFeePerNight),
                 userRequest);
 

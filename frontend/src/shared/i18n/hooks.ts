@@ -1,6 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useSettings } from '../settings/SettingsContext';
+import { integrationsApi } from '../api/integrations';
 import { translations } from './translations';
 
 type Translations = typeof translations.en;
@@ -35,6 +37,16 @@ export function useTranslation() {
 
 export function useCurrency() {
   const { settings } = useSettings();
+  const { data: fx } = useQuery({
+    queryKey: ['currency', 'rates'],
+    queryFn: () => integrationsApi.getCurrencyRates(),
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+
+  // Live VND per 1 USD derived from /api/v1/currency/rates (base VND), falling back to 25,000
+  const usdPerVnd = fx?.rates?.USD;
+  const vndPerUsd = usdPerVnd && usdPerVnd > 0 ? Math.round(1 / usdPerVnd) : 25000;
 
   const formatCurrency = (value: number | string | undefined): string => {
     if (value == null) return '—';
@@ -42,11 +54,11 @@ export function useCurrency() {
     if (!Number.isFinite(num)) return '—';
 
     // Prices in the database/catalog are stored in USD (e.g. 450 = $450/night),
-    // while legacy VND amounts are >= 100,000. Normalize automatically:
+    // while VND amounts are >= 100,000. Normalize automatically using live FX rate:
     const isUsdBase = Math.abs(num) < 100000;
 
     if (settings.currency === 'USD') {
-      const usdValue = isUsdBase ? num : num / 25000;
+      const usdValue = isUsdBase ? num : num / vndPerUsd;
       return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'USD',
@@ -54,7 +66,7 @@ export function useCurrency() {
       }).format(usdValue);
     }
 
-    const vndValue = isUsdBase ? Math.round(num * 25000) : num;
+    const vndValue = isUsdBase ? Math.round(num * vndPerUsd) : num;
     return new Intl.NumberFormat('vi-VN', {
       style: 'currency',
       currency: 'VND',
@@ -62,5 +74,5 @@ export function useCurrency() {
     }).format(vndValue);
   };
 
-  return { formatCurrency, currency: settings.currency };
+  return { formatCurrency, currency: settings.currency, vndPerUsd, fxSource: fx?.source ?? 'fallback' };
 }

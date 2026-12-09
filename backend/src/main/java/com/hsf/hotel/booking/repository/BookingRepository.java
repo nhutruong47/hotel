@@ -25,6 +25,8 @@ public interface BookingRepository extends JpaRepository<Booking, Integer> {
         @Query("SELECT b FROM Booking b WHERE b.id = :id")
         Optional<Booking> findByIdForUpdate(@Param("id") Integer id);
 
+        List<Booking> findByRoomId(Integer roomId);
+
         /**
          * Eagerly loads the {@code user} and {@code room} associations in a
          * single query so that the SPA can render the booking list without

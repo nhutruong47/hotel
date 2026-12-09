@@ -7,6 +7,7 @@ import { useMutation } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useSession, type SessionUser } from '../../shared/auth/SessionProvider';
 import { useTranslation } from '../../shared/i18n/hooks';
+import { SocialAuthButtons } from './SocialAuthButtons';
 
 // R-13: one-click demo accounts only where explicitly enabled (local/staging).
 // The password is injected at build time and never committed to source.
@@ -521,6 +522,7 @@ export const LoginPage = () => {
             {t('auth.createOne')}
           </Link>
         </p>
+        <SocialAuthButtons />
       </form>
     </AuthShell>
   );
@@ -755,6 +757,7 @@ export const RegisterPage = () => {
             {t('auth.signInInstead')}
           </Link>
         </p>
+        <SocialAuthButtons />
       </form>
     </AuthShell>
   );

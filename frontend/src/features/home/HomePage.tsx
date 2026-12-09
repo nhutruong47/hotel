@@ -2,11 +2,26 @@
 
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { Hero } from './components/Hero';
 import { PromotionMarquee } from './components/PromotionMarquee';
 import { Reveal } from '../../shared/components/Reveal';
+import { Tilt3DCard } from '../../shared/components/Tilt3DCard';
+import { DalatWeatherBanner } from '../villas/DalatWeatherBanner';
+
+const SpatialVillaCanvas = dynamic(
+  () => import('./components/SpatialVillaCanvas').then((m) => m.SpatialVillaCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[420px] w-full items-center justify-center rounded-[2.2rem] border border-white/15 bg-[#0b1712] font-mono text-xs uppercase tracking-[0.2em] text-amber-200/75 sm:h-[520px]">
+        Initializing 3D WebGL Sanctuary...
+      </div>
+    ),
+  },
+);
 import { api, API_PATHS } from '../../shared/api/client';
 import { fallbackVillas } from '../villas/villaFallbacks';
 import type { Villa } from '../villas/types';
@@ -622,6 +637,61 @@ export const HomePage = () => {
     <>
       <Hero />
       <PromotionMarquee />
+      <section className="relative overflow-hidden bg-[#0a1510] px-5 py-20 text-brand-paper sm:px-8 lg:px-12">
+        <div className="tech-grid-bg pointer-events-none absolute inset-0 opacity-60" />
+        <div className="relative mx-auto max-w-[1440px] space-y-8">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.28em] text-amber-300">
+                ✦ SPATIAL LUXURY · WEBGL 3D ARCHITECTURE
+              </p>
+              <h2 className="mt-3 font-serif text-3xl font-light text-white sm:text-5xl">
+                Trải nghiệm không gian 3D &amp; Công nghệ nghỉ dưỡng
+              </h2>
+            </div>
+            <Link
+              href="/villas"
+              className="shimmer-gold inline-flex items-center gap-2 rounded-full border border-amber-300/40 px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-amber-100 transition hover:scale-105 hover:border-amber-200"
+            >
+              Khám phá Bộ sưu tập Villa →
+            </Link>
+          </div>
+
+          <SpatialVillaCanvas />
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              {
+                tag: '01 · SMART LOCK',
+                title: 'Tự check-in không tiếp xúc',
+                desc: 'Mã PIN 6 số tự động cấp ngay sau thanh toán VietQR / Stripe và gửi tức thời qua Zalo ZNS.',
+              },
+              {
+                tag: '02 · DRONE SURVEY',
+                title: 'Kiểm định biệt thự bằng Drone',
+                desc: 'Quét nhiệt, độ trong hồ bơi và kết cấu mái trước khi đón khách để đảm bảo chuẩn 5 sao.',
+              },
+              {
+                tag: '03 · AI CONCIERGE',
+                title: 'Trợ lý Gemini + Thời tiết thực',
+                desc: 'Gợi ý biệt thự, báo giá theo tỷ giá FX thực và thiết kế lịch trình theo thời tiết Hồ Tuyền Lâm.',
+              },
+            ].map((item) => (
+              <Tilt3DCard key={item.tag} intensity={8}>
+                <div className="glass-spatial h-full rounded-3xl p-6">
+                  <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-amber-300">
+                    {item.tag}
+                  </p>
+                  <h3 className="mt-2 font-serif text-xl text-white">{item.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-brand-paper/75">{item.desc}</p>
+                </div>
+              </Tilt3DCard>
+            ))}
+          </div>
+
+          <DalatWeatherBanner />
+        </div>
+      </section>
       <StorySection />
       <FeaturedResidences />
       <VillaCollectionSection />

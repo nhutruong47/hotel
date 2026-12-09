@@ -1,6 +1,8 @@
 package com.hsf.hotel.file.service;
 import com.hsf.hotel.common.service.ImageProcessor;
+import com.hsf.hotel.integration.storage.S3MediaStorageService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -34,6 +36,12 @@ public class FileStorageService {
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024; // 5 MB
 
     private final Path storageLocation;
+    private S3MediaStorageService s3Storage;
+
+    @Autowired(required = false)
+    public void setS3Storage(S3MediaStorageService s3Storage) {
+        this.s3Storage = s3Storage;
+    }
 
     public FileStorageService(@Value("${app.upload-dir:uploads}") String uploadDir) {
         this.storageLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
@@ -75,7 +83,12 @@ public class FileStorageService {
             throw new FileStorageException("Invalid image: " + ex.getMessage(), ex);
         }
 
-        String filename = UUID.randomUUID().toString() + "." + pickStorageExtension(ext);
+        String storageExt = pickStorageExtension(ext);
+        String filename = UUID.randomUUID().toString() + "." + storageExt;
+        if (s3Storage != null && s3Storage.isEnabled()) {
+            String mime = "png".equals(storageExt) ? "image/png" : "image/jpeg";
+            return s3Storage.upload("uploads/" + filename, sanitized, mime);
+        }
         try {
             Path target = this.storageLocation.resolve(filename).normalize();
             if (!target.startsWith(this.storageLocation)) {
@@ -122,6 +135,10 @@ public class FileStorageService {
 
     public void delete(String filename) {
         if (filename == null || filename.isBlank()) return;
+        if (s3Storage != null && s3Storage.isEnabled()) {
+            s3Storage.delete(filename);
+            return;
+        }
         try {
             Path file = storageLocation.resolve(filename).normalize();
             if (!file.startsWith(this.storageLocation)) return;

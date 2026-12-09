@@ -14,6 +14,7 @@ import {
   PromotionsPanel,
   ReviewsModerationPanel,
 } from './AdminExtendedPanels';
+import { IntegrationsPanel } from './IntegrationsPanel';
 
 type AdminDashboard = {
   totalRooms: number;
@@ -127,6 +128,7 @@ const TABS = [
   { id: 'contacts', label: 'Contacts' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'audit', label: 'Audit' },
+  { id: 'integrations', label: 'Integrations' },
   { id: 'users', label: 'Users' },
 ] as const;
 
@@ -149,9 +151,11 @@ export const AdminDashboardPage = () => {
   const [tab, setTab] = useState<TabId>('overview');
   const queryClient = useQueryClient();
   const visibleTabs = TABS.filter((item) => {
-    if (user?.role === 'ADMIN') return true;
-    if (user?.role === 'MANAGER') return !['audit', 'users'].includes(item.id);
-    return ['overview', 'bookings', 'contacts', 'inspections'].includes(item.id);
+    const role = user?.role as string | undefined;
+    if (role === 'ADMIN') return true;
+    if (role === 'MANAGER') return !['audit', 'users'].includes(item.id);
+    if (role === 'INSPECTOR') return ['overview', 'inspections', 'maintenances'].includes(item.id);
+    return ['overview', 'bookings', 'contacts', 'inspections', 'maintenances'].includes(item.id);
   });
 
   const dashboard = useQuery({
@@ -292,6 +296,7 @@ export const AdminDashboardPage = () => {
         {tab === 'contacts' ? <ContactsPanel /> : null}
         {tab === 'analytics' ? <AnalyticsPanel /> : null}
         {tab === 'audit' ? <AuditLogsPanel /> : null}
+        {tab === 'integrations' ? <IntegrationsPanel /> : null}
 
         {tab === 'users' ? (
           <UsersPanel
