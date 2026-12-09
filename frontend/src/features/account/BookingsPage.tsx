@@ -7,6 +7,7 @@ import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useTranslation, useCurrency, useDateFormat, type TranslationKey } from '../../shared/i18n/hooks';
 import { useVillaText } from '../villas/useVillaText';
 import { interpolate } from '../../shared/i18n/format';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ function categorizeTabs(bookings: Booking[]): Record<TabKey, Booking[]> {
 function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelled: () => void }) {
   const status = booking.status;
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const { formatCurrency } = useCurrency();
 
   const cancelMutation = useMutation<unknown, ApiError, void>({
@@ -109,6 +110,13 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
       onCancelled();
     },
   });
+
+  // Shown under the buttons when cancelling fails; it used to fail silently.
+  const cancelError = cancelMutation.error ? (
+    <p role="alert" data-testid="cancel-error" className="basis-full text-xs text-red-600">
+      {apiErrorMessage(cancelMutation.error, lang, t, t('account.bookingActions.cancelFailed'))}
+    </p>
+  ) : null;
 
   if (status === 'PENDING_PAYMENT') {
     return (
@@ -128,6 +136,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
         >
           {t('bookings.cancel')}
         </button>
+        {cancelError}
       </div>
     );
   }
@@ -155,6 +164,7 @@ function BookingActions({ booking, onCancelled }: { booking: Booking; onCancelle
         >
           {t('bookings.cancel')}
         </button>
+        {cancelError}
       </div>
     );
   }

@@ -34,6 +34,17 @@ export const API_ERROR_KEYS: Record<string, TranslationKey> = {
   ALREADY_REVIEWED: 'errors.api.alreadyReviewed',
   REVIEW_NOT_ALLOWED: 'errors.api.reviewNotAllowed',
   INVALID_RATING: 'errors.api.invalidRating',
+  ALREADY_CANCELLED: 'errors.api.alreadyCancelled',
+  ALREADY_COMPLETED: 'errors.api.cannotCancelCompleted',
+  EMAIL_TAKEN: 'errors.api.emailTaken',
+  EMAIL_EXISTS: 'errors.api.emailTaken',
+  INVALID_EMAIL: 'errors.api.emailInvalid',
+  WEAK_PASSWORD: 'errors.api.weakPassword',
+  PASSWORD_MISMATCH: 'errors.api.passwordMismatch',
+  INVALID_CURRENT_PASSWORD: 'errors.api.currentPasswordWrong',
+  FILE_STORAGE_ERROR: 'errors.api.avatarInvalid',
+  FILE_TOO_LARGE: 'errors.api.fileTooLarge',
+  INVALID_PREFERENCES: 'errors.api.validation',
   VALIDATION_FAILED: 'errors.api.validation',
   VALIDATION_ERROR: 'errors.api.validation',
   BAD_REQUEST: 'errors.api.validation',
@@ -110,9 +121,12 @@ type Translate = (key: TranslationKey) => string;
  * English: the translation for the error code (numbers such as minimum nights are
  * carried over from the server text); otherwise an English server message that
  * says something specific; otherwise the generic message.
+ *
+ * `fallback` replaces the generic message when the screen has a more useful one
+ * (e.g. "Could not send your review").
  */
-export function apiErrorMessage(error: unknown, lang: Lang, t: Translate): string {
-  const generic = t('errors.somethingWentWrong');
+export function apiErrorMessage(error: unknown, lang: Lang, t: Translate, fallback?: string): string {
+  const generic = fallback ?? t('errors.somethingWentWrong');
   if (isNetworkFailure(error)) return t('errors.api.network');
   if (!(error instanceof ApiError)) {
     // Errors thrown by our own code (e.g. "Checkout URL not received") are not guest-facing copy.

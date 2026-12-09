@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS } from '../../../shared/api/client';
 import { useTranslation } from '../../../shared/i18n/hooks';
 import { interpolate } from '../../../shared/i18n/format';
+import { apiErrorMessage } from '../../../shared/i18n/apiErrors';
 
 type ReviewFormProps = {
   bookingId: number;
@@ -33,7 +34,7 @@ function StarRatingInput({ label, value, onChange }: { label: string; value: num
 
 export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   
   // States
   const [rating, setRating] = useState(5);
@@ -43,7 +44,7 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
   const [ratingValue, setRatingValue] = useState(5);
   const [ratingAmenities, setRatingAmenities] = useState(5);
   const [comment, setComment] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<unknown>(null);
 
   const submit = useMutation<{ message: string }, Error, any>({
     mutationFn: (body) => api.post<{ message: string }>(API_PATHS.reviews.submitForBooking(body.bookingId), body),
@@ -52,7 +53,7 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
       queryClient.invalidateQueries({ queryKey: ['booking', bookingId.toString()] });
       onClose();
     },
-    onError: (err: any) => setErrorMsg(err.message || t('account.reviewForm.failed')),
+    onError: (err) => setSubmitError(err),
   });
 
   return (
@@ -63,11 +64,16 @@ export function ReviewForm({ bookingId, roomName, onClose }: ReviewFormProps) {
           <button onClick={onClose} aria-label={t('common.close')} className="text-brand-ink/50 hover:text-brand-charcoal p-2">✕</button>
         </div>
         
-        {errorMsg && <p className="mb-4 rounded-xl bg-brand-coral/10 p-4 text-sm text-brand-charcoal">{errorMsg}</p>}
+        {submitError ? (
+          <p role="alert" data-testid="review-form-error" className="mb-4 rounded-xl bg-brand-coral/10 p-4 text-sm text-brand-charcoal">
+            {apiErrorMessage(submitError, lang, t, t('account.reviewForm.failed'))}
+          </p>
+        ) : null}
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            setSubmitError(null);
             submit.mutate({
               bookingId,
               rating,

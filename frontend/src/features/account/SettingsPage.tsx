@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSettings, Theme, Currency, Lang, Settings } from '../../shared/settings/SettingsContext';
 import { useTranslation } from '../../shared/i18n/hooks';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
 
 type PreferencesPayload = Partial<Omit<Settings, 'lang'>> & { language?: Lang };
 
@@ -72,7 +73,7 @@ function Toggle({ label, description, checked, onChange }: { label: string; desc
 
 export function SettingsPage() {
   const { settings, updateSetting } = useSettings();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [saved, setSaved] = useState(false);
 
   const preferencesQuery = useQuery({
@@ -127,8 +128,8 @@ export function SettingsPage() {
       )}
 
       {savePreferences.error && (
-        <div className="mb-4 rounded-2xl bg-brand-coral/10 px-5 py-3.5 text-sm text-brand-coral">
-          {savePreferences.error.message}
+        <div role="alert" data-testid="settings-error" className="mb-4 rounded-2xl bg-brand-coral/10 px-5 py-3.5 text-sm text-brand-coral">
+          {apiErrorMessage(savePreferences.error, lang, t)}
         </div>
       )}
 

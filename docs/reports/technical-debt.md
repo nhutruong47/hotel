@@ -68,8 +68,9 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-51 | Code | Backend trả thông báo lỗi hai thứ tiếng: luật nghiệp vụ (`BusinessRuleException`) bằng tiếng Việt, `GlobalExceptionHandler` bằng tiếng Anh; không theo `Accept-Language` | `booking/service/BookingService.java`, `review/service/ReviewService.java`, `config/GlobalExceptionHandler.java` | Frontend phải dịch theo mã lỗi (`shared/i18n/apiErrors.ts`); mã mới chưa có trong `API_ERROR_KEYS` sẽ hiện câu lỗi chung cho khách EN | M | P2 | P3 |
 | TD-52 | Code | Trang tài khoản/hồ sơ vẫn hiện `err.message` thô và câu dự phòng tiếng Anh viết cứng (“Failed to update profile.”…) | `features/account/ProfilePage.tsx:135-149`, `features/account/components/ReviewForm.tsx:55`, `features/account/SettingsPage.tsx:131`, `features/profile/ProfileSettingsPage.tsx:94-106` | Khách EN thấy lỗi tiếng Việt, khách VI thấy lỗi tiếng Anh | S | P2 | — |
 | TD-53 | Data | Nội dung villa trong CSDL chỉ có một ngôn ngữ: mô tả/loại phòng/tiện ích tiếng Anh, thông tin lân cận (sân bay, điểm tham quan, nhà hàng) tiếng Việt. Frontend chỉ dịch được bản gốc đã biết (`villaI18n.ts`) | `config/DataInitializer.java`; `frontend/src/features/villas/villaI18n.ts` | Nội dung admin thêm/sửa hiện nguyên bản; khách EN thấy thông tin lân cận tiếng Việt. Hướng xử lý: cột `*_vi`/`*_en` hoặc bảng `room_translations` (cần migration + rollback) | M | P3 | — |
+| TD-54 | Code | Trang đăng nhập/đăng ký/quên mật khẩu/xác thực email vẫn hiện `err.message` và `data.message` thô của server (lỗi tiếng Việt cho khách EN, câu tiếng Anh của `GlobalExceptionHandler` cho khách VI) | `features/auth/AuthPages.tsx:317,586-590,826-841,1015-1020` | Khách thấy lỗi sai ngôn ngữ ở luồng xác thực | S | P2 | — |
 
-## 1b. Trạng thái xử lý (cập nhật 2026-11-20)
+## 1b. Trạng thái xử lý (cập nhật 2026-12-09)
 
 | ID | Trạng thái | Nhánh | Ghi chú / bằng chứng |
 |---|---|---|---|
@@ -97,8 +98,9 @@ Loại nợ: **Code** (thiết kế/code smell), **Arch** (kiến trúc/boundary
 | TD-45 | ✔ Đã xử lý | `feature/p1-security-payment` | `InvoiceService` in Subtotal/Discount/Phí/VAT/Total bằng VND; không trừ giảm giá lần hai. Chưa có test PDF |
 | TD-46 | ✔ Đã xử lý | `feature/p1-security-payment` | Prompt dùng VND + phụ thu cấu hình. Chưa có test |
 | TD-51 | ⚠ Giảm thiểu ở frontend | `feature/i18n-home-villa-checkout` | `apiErrorMessage` dịch theo mã cho Villa → Đặt phòng → Checkout → Thanh toán; `apiErrors.test.ts`. Backend chưa đổi |
-| TD-52 | ❌ Mở | — | Dùng lại `apiErrorMessage` + khóa `errors.api.*` |
+| TD-52 | ✔ Đã xử lý | `feature/i18n-account-errors` | Hồ sơ, cài đặt, hủy đơn, form đánh giá (`/account/bookings/[id]`, `/reviews`) lưu lỗi gốc và dịch khi hiển thị qua `apiErrorMessage` (tham số `fallback` cho câu riêng của màn hình); thêm 11 mã lỗi tài khoản; `/account/profile` dịch toàn bộ; hủy đơn thất bại không còn im lặng; xóa `features/profile/ProfileSettingsPage.tsx` (không có route). Bằng chứng: `apiErrors.test.ts`, smoke trình duyệt 28/28 |
 | TD-53 | ❌ Mở | — | Bảng dịch frontend phủ toàn bộ dữ liệu seed (`villaI18n.test.ts`) |
+| TD-54 | ❌ Mở | — | Áp dụng cùng mẫu `apiErrorMessage` cho `AuthPages.tsx` (cần giữ `captchaErrorMessage`) |
 
 Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở** theo phase trong bảng §1.
 
@@ -108,7 +110,7 @@ Các mục không liệt kê ở bảng này giữ nguyên trạng thái **Mở*
 |---|---:|---|
 | P0 | 6 | ~1.5 tuần — **6/6 đã xử lý** (P0) |
 | P1 | 15 (+4 mới: TD-44, TD-45, TD-49, TD-50) | ~4 tuần — đã xử lý 12, một phần 3 (TD-08, TD-12, TD-17); còn mở TD-18, TD-31, TD-32, TD-33, TD-35, TD-49, TD-50 |
-| P2 | 19 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm; +2 mới: TD-51, TD-52) | ~5 tuần |
+| P2 | 20 (+4 mới: TD-46, TD-47, TD-48; TD-39, TD-40 đã xử lý/giảm; +3 mới: TD-51, TD-52, TD-54 — TD-52 đã xử lý) | ~5 tuần |
 | P3 | 6 (+1 mới: TD-53) | ~2 tuần |
 
 ## 3. Quy tắc quản lý nợ

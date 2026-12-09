@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
 import { useCurrency, useTranslation } from '../../shared/i18n/hooks';
+import { apiErrorMessage, serverText } from '../../shared/i18n/apiErrors';
 
 type SessionUser = {
   id: number;
@@ -293,7 +294,7 @@ type ReviewItem = {
 };
 
 export const ReviewsPage = () => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const queryClient = useQueryClient();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -306,7 +307,8 @@ export const ReviewsPage = () => {
       setBookingId(id);
     }
   }, [searchParams]);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // A missing booking choice or the request failure; translated on render.
+  const [reviewError, setReviewError] = useState<{ missingBooking: true } | { error: unknown } | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const bookingsQuery = useQuery({
@@ -324,12 +326,12 @@ export const ReviewsPage = () => {
   const submit = useMutation<{ message: string }, ApiError, { bookingId: number; rating: number; comment: string }>({
     mutationFn: (body) => api.post<{ message: string }>(API_PATHS.reviews.submitForBooking(body.bookingId), body),
     onSuccess: (data) => {
-      setSuccessMsg(data.message);
+      setSuccessMsg(data.message ?? '');
       setComment('');
       setBookingId('');
       queryClient.invalidateQueries({ queryKey: ['my-reviews'] });
     },
-    onError: (err) => setErrorMsg(err.message || t('errors.somethingWentWrong')),
+    onError: (err) => setReviewError({ error: err }),
   });
 
   const eligible = (bookingsQuery.data ?? []).filter((b) => 
@@ -341,16 +343,24 @@ export const ReviewsPage = () => {
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="rounded-[2rem] bg-brand-paper p-7 shadow-[0_20px_70px_rgba(32,52,43,0.08)]">
           <h2 className="text-3xl text-brand-charcoal">{t('profile.writeReview')}</h2>
-          {errorMsg ? <p className="mt-4 rounded-full bg-brand-coral/10 px-4 py-3 text-sm">{errorMsg}</p> : null}
-          {successMsg ? <p className="mt-4 rounded-full bg-brand-sage/15 px-4 py-3 text-sm text-brand-forest">{successMsg}</p> : null}
+          {reviewError ? (
+            <p role="alert" data-testid="reviews-error" className="mt-4 rounded-full bg-brand-coral/10 px-4 py-3 text-sm">
+              {'missingBooking' in reviewError ? t('validation.selectBooking') : apiErrorMessage(reviewError.error, lang, t)}
+            </p>
+          ) : null}
+          {successMsg !== null ? (
+            <p data-testid="reviews-success" className="mt-4 rounded-full bg-brand-sage/15 px-4 py-3 text-sm text-brand-forest">
+              {serverText(successMsg, lang, t('account.detail.thanks'))}
+            </p>
+          ) : null}
           <form
             className="mt-6 grid gap-5"
             onSubmit={(e) => {
               e.preventDefault();
-              setErrorMsg(null);
+              setReviewError(null);
               setSuccessMsg(null);
               if (!bookingId) {
-                setErrorMsg(t('errors.somethingWentWrong'));
+                setReviewError({ missingBooking: true });
                 return;
               }
               submit.mutate({ bookingId: Number(bookingId), rating, comment });

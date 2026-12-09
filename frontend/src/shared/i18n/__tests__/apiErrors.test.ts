@@ -88,4 +88,51 @@ describe('apiErrorMessage', () => {
       expect(en(key), key).not.toBe(key);
     }
   });
+
+  it('uses the screen fallback instead of the generic message', () => {
+    const fallback = vi('account.bookingActions.cancelFailed');
+    const internal = new ApiError(500, 'INTERNAL_ERROR', 'An unexpected error occurred');
+    expect(apiErrorMessage(internal, 'vi', vi, fallback)).toBe(fallback);
+    expect(apiErrorMessage(new Error('boom'), 'vi', vi, fallback)).toBe(fallback);
+    // A known code or a network failure is still more specific than the fallback.
+    const cancelled = new ApiError(409, 'ALREADY_CANCELLED', 'Đơn đặt phòng đã được hủy trước đó');
+    expect(apiErrorMessage(cancelled, 'en', en, en('account.bookingActions.cancelFailed'))).toBe(
+      'This booking was already cancelled.',
+    );
+    expect(apiErrorMessage(new TypeError('Failed to fetch'), 'vi', vi, fallback)).toBe(vi('errors.api.network'));
+  });
+});
+
+describe('apiErrorMessage on account pages', () => {
+  it('translates profile errors whose server text has no diacritics', () => {
+    // ProfileService writes "Email da duoc su dung" without accents; we show our own sentence.
+    const taken = new ApiError(422, 'EMAIL_TAKEN', 'Email da duoc su dung');
+    expect(apiErrorMessage(taken, 'vi', vi)).toBe('Email này đã được một tài khoản khác sử dụng.');
+    expect(apiErrorMessage(taken, 'en', en)).toBe('This email is already used by another account.');
+    const invalid = new ApiError(422, 'INVALID_EMAIL', 'Email khong hop le');
+    expect(apiErrorMessage(invalid, 'vi', vi)).toBe(vi('errors.api.emailInvalid'));
+  });
+
+  it('carries the minimum password length into the English message', () => {
+    const weak = new ApiError(422, 'WEAK_PASSWORD', 'Mật khẩu mới phải có ít nhất 8 ký tự');
+    expect(apiErrorMessage(weak, 'vi', vi)).toBe('Mật khẩu mới phải có ít nhất 8 ký tự');
+    expect(apiErrorMessage(weak, 'en', en)).toBe('The new password must be at least 8 characters.');
+  });
+
+  it('translates password-change errors both ways', () => {
+    const wrong = new ApiError(422, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng');
+    expect(apiErrorMessage(wrong, 'en', en)).toBe('Your current password is incorrect.');
+    // ProfileApi answers this one in English.
+    const mismatch = new ApiError(400, 'PASSWORD_MISMATCH', 'Password confirmation does not match');
+    expect(apiErrorMessage(mismatch, 'vi', vi)).toBe('Mật khẩu mới và xác nhận không khớp.');
+  });
+
+  it('turns English upload and preference errors into Vietnamese', () => {
+    const storage = new ApiError(500, 'FILE_STORAGE_ERROR', 'Only JPEG, PNG, GIF, WebP and AVIF images are allowed');
+    expect(apiErrorMessage(storage, 'vi', vi)).toBe(vi('errors.api.avatarInvalid'));
+    const tooLarge = new ApiError(413, 'FILE_TOO_LARGE', 'File exceeds the maximum upload size');
+    expect(apiErrorMessage(tooLarge, 'vi', vi)).toBe(vi('errors.api.fileTooLarge'));
+    const prefs = new ApiError(422, 'INVALID_PREFERENCES', 'Invalid currency preference');
+    expect(apiErrorMessage(prefs, 'vi', vi)).toBe(vi('errors.api.validation'));
+  });
 });

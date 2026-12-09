@@ -79,3 +79,37 @@ Không đổi: tên thương hiệu (Nhu Villas, Stripe, VietQR); dữ liệu l�
 - Vitest 106/106 (thêm `apiErrors.test.ts`, `villaI18n.test.ts`; `translations.test.ts` kiểm thêm `home`, `nav`, `footer`, `villas`, `booking`, `errors`), chạy ở `TZ=UTC`, `Asia/Ho_Chi_Minh`, `America/Los_Angeles`.
 - Smoke Chromium mới (mock backend trả dữ liệu giống seed và lỗi tiếng Việt), 43/43: trang chủ, `/villas` (sân khấu + tạp chí + tìm kiếm), chi tiết villa, trang đặt phòng (lỗi voucher), Checkout (ngày, tiền VND/USD, lỗi `MIN_STAY_NOT_MET` ở vi/en và khi đổi VI→EN). Smoke cũ của khu tài khoản vẫn 41/41.
 - Chưa kiểm chứng với backend thật và dữ liệu prod.
+
+## 6. Bổ sung — lỗi thô ở trang tài khoản (TD-52)
+
+- **Nhánh**: `feature/i18n-account-errors`
+- **Backend / schema**: không thay đổi. Chỉ frontend, không cần migration hay rollback dữ liệu.
+- **Nợ kỹ thuật**: TD-52 đã xử lý; TD-54 (mới, còn mở): trang đăng nhập/đăng ký vẫn hiện lỗi thô.
+
+### Khách thấy gì
+
+| Chỗ | Trước | Sau |
+|---|---|---|
+| `/account/profile` | Gần như toàn bộ tiếng Anh viết cứng ("Personal Information", "Emergency Contact", "Save Changes", quốc tịch, quan hệ…) dù chọn Tiếng Việt | Theo ngôn ngữ khách. Giá trị đã lưu ("Viet Nam", "Spouse") giữ nguyên trong CSDL, chỉ nhãn được dịch |
+| Lưu hồ sơ / đổi mật khẩu bị lỗi | Khách VI thấy "Email da duoc su dung" (không dấu) hoặc "Password confirmation does not match"; khách EN thấy "Mật khẩu hiện tại không đúng"; câu dự phòng "Failed to update profile." | Câu đúng ngôn ngữ ("Email này đã được một tài khoản khác sử dụng." / "This email is already used by another account."); số ký tự tối thiểu giữ từ câu server |
+| Đổi mật khẩu thành công | "Password changed successfully" (câu tiếng Anh của server) | "Đã cập nhật mật khẩu." / "Password updated." |
+| `/account/settings` lưu tuỳ chọn lỗi | "Invalid currency preference" | "Thông tin chưa hợp lệ…" / "Some details are not valid…" |
+| `/account/bookings` hủy đơn lỗi | Không có thông báo nào, nút chỉ trở lại bình thường | Câu lỗi dưới nút hủy ("Đơn đặt phòng đã được hủy trước đó"; lỗi khác: "Không hủy được đơn. Vui lòng thử lại hoặc liên hệ lễ tân.") |
+| Form đánh giá (chi tiết đơn, `/reviews`) | Lỗi server thô; thiếu đơn → "Đã xảy ra lỗi"; câu cảm ơn luôn tiếng Việt | Lỗi theo ngôn ngữ, dự phòng "Không thể gửi đánh giá."; thiếu đơn → "Vui lòng chọn đơn đặt phòng"; câu cảm ơn đổi theo VI/EN |
+
+Mọi câu lỗi ở trên đổi theo khi khách bấm đổi VI/EN mà không phải thao tác lại.
+
+### Thay đổi kỹ thuật
+
+- `apiErrorMessage(err, lang, t, fallback?)`: tham số `fallback` thay câu chung khi màn hình có câu cụ thể hơn. Mã lỗi đã biết và lỗi mạng vẫn được ưu tiên hơn `fallback`.
+- `API_ERROR_KEYS` thêm 11 mã: `ALREADY_CANCELLED`, `ALREADY_COMPLETED`, `EMAIL_TAKEN`, `EMAIL_EXISTS`, `INVALID_EMAIL`, `WEAK_PASSWORD`, `PASSWORD_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `FILE_STORAGE_ERROR`, `FILE_TOO_LARGE`, `INVALID_PREFERENCES`. Câu không dấu của `ProfileService` ("Email da duoc su dung") không được coi là tiếng Việt, nên khách VI thấy bản dịch có dấu.
+- Khóa mới: `account.profilePage.*`, `account.bookingActions.cancelFailed`, `errors.api.{alreadyCancelled, cannotCancelCompleted, emailTaken, emailInvalid, weakPassword, passwordMismatch, currentPasswordWrong, avatarInvalid, fileTooLarge}`.
+- Áp dụng ở: `account/ProfilePage`, `account/SettingsPage`, `account/BookingsPage` (BookingActions), `account/components/ReviewForm`, `profile/ProfilePages` (ReviewsPage). Lỗi được lưu dạng `unknown` và dịch khi hiển thị.
+- Xóa `features/profile/ProfileSettingsPage.tsx`: không có route nào dùng; `/account/profile` và `/account/settings` thay thế.
+
+### Kiểm chứng
+
+- `tsc --noEmit`, `npm run lint`, `next build`: sạch.
+- Vitest 111/111 (thêm 5 ca trong `apiErrors.test.ts`: `fallback`, email không dấu, độ dài mật khẩu, lỗi mật khẩu hai chiều, lỗi upload/tuỳ chọn tiếng Anh). Chạy ở `TZ=UTC`, `Asia/Ho_Chi_Minh` và `America/Los_Angeles`.
+- Smoke Chromium mới, 28/28. Mock backend trả đúng câu lỗi của backend thật. Các luồng được kiểm: hồ sơ (không còn chữ tiếng Anh cũ, `EMAIL_TAKEN`, `INVALID_CURRENT_PASSWORD`, đổi VI→EN, kiểm tra độ dài, thành công), hủy đơn (409 và 500), cài đặt, form đánh giá ở chi tiết đơn, `/reviews`. Smoke cũ vẫn qua: khu tài khoản 41/41, Trang chủ/Villa/Checkout 43/43.
+- Chưa kiểm chứng với backend thật và dữ liệu prod.

@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_PATHS, ApiError } from '../../shared/api/client';
-import { useTranslation } from '../../shared/i18n/hooks';
-import { formatDate } from '../../shared/i18n/format';
+import { useTranslation, type TranslationKey } from '../../shared/i18n/hooks';
+import { formatDate, interpolate } from '../../shared/i18n/format';
+import { apiErrorMessage } from '../../shared/i18n/apiErrors';
 
 type Profile = {
   id: number;
@@ -62,6 +63,31 @@ function FormField({ label, children, hint }: { label: string; children: React.R
   );
 }
 
+// Stored values stay in English (what the API already holds); only the labels are translated.
+const NATIONALITIES: Array<{ value: string; key: TranslationKey }> = [
+  { value: 'Viet Nam', key: 'account.profilePage.nationalities.vn' },
+  { value: 'United States', key: 'account.profilePage.nationalities.us' },
+  { value: 'United Kingdom', key: 'account.profilePage.nationalities.uk' },
+  { value: 'Australia', key: 'account.profilePage.nationalities.au' },
+  { value: 'Canada', key: 'account.profilePage.nationalities.ca' },
+  { value: 'Japan', key: 'account.profilePage.nationalities.jp' },
+  { value: 'South Korea', key: 'account.profilePage.nationalities.kr' },
+  { value: 'China', key: 'account.profilePage.nationalities.cn' },
+  { value: 'Singapore', key: 'account.profilePage.nationalities.sg' },
+  { value: 'Other', key: 'account.profilePage.nationalities.other' },
+];
+
+const RELATIONS: Array<{ value: string; key: TranslationKey }> = [
+  { value: 'Spouse', key: 'account.profilePage.relations.spouse' },
+  { value: 'Parent', key: 'account.profilePage.relations.parent' },
+  { value: 'Sibling', key: 'account.profilePage.relations.sibling' },
+  { value: 'Friend', key: 'account.profilePage.relations.friend' },
+  { value: 'Other', key: 'account.profilePage.relations.other' },
+];
+
+/** Problems found in the browser before the request is sent. */
+type PasswordProblem = 'validation.passwordReq' | 'validation.passwordMin' | 'validation.passwordMismatch';
+
 const inputCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all';
 const selectCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all';
 
@@ -90,12 +116,12 @@ export function ProfilePage() {
 
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-  const [savedOk, setSavedOk] = useState(false);
+  // Results are kept as data (not sentences) and translated on render, so a VI/EN switch follows.
+  const [saveResult, setSaveResult] = useState<{ ok: true } | { error: unknown } | null>(null);
 
   const [pwState, setPwState] = useState<PasswordState>({ currentPassword: '', newPassword: '', confirmPassword: '' });
-  const [pwError, setPwError] = useState<string | null>(null);
-  const [pwOk, setPwOk] = useState<string | null>(null);
+  const [pwError, setPwError] = useState<{ problem: PasswordProblem } | { error: unknown } | null>(null);
+  const [pwOk, setPwOk] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -122,31 +148,27 @@ export function ProfilePage() {
   const updateMutation = useMutation<Profile, ApiError, FormData>({
     mutationFn: (fd) => api.put<Profile>(API_PATHS.profile, undefined, { body: fd }),
     onSuccess: (data) => {
-      setSavedOk(true);
-      setSavedMsg('Profile updated successfully.');
+      setSaveResult({ ok: true });
       setAvatarFile(null);
       setAvatarPreview(null);
       queryClient.setQueryData(['profile'], data);
       queryClient.invalidateQueries({ queryKey: ['session'] });
-      setTimeout(() => setSavedMsg(null), 4000);
+      setTimeout(() => setSaveResult(null), 4000);
     },
-    onError: (err) => {
-      setSavedOk(false);
-      setSavedMsg(err.message || 'Failed to update profile.');
-    },
+    onError: (err) => setSaveResult({ error: err }),
   });
 
   const pwMutation = useMutation<{ message: string }, ApiError, PasswordState>({
     mutationFn: (payload) => api.put<{ message: string }>(API_PATHS.profilePassword, payload),
-    onSuccess: (data) => {
+    onSuccess: () => {
       setPwError(null);
-      setPwOk(data.message || 'Password updated successfully.');
+      setPwOk(true);
       setPwState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      setTimeout(() => setPwOk(null), 4000);
+      setTimeout(() => setPwOk(false), 4000);
     },
     onError: (err) => {
-      setPwOk(null);
-      setPwError(err.message || 'Failed to update password.');
+      setPwOk(false);
+      setPwError({ error: err });
     },
   });
 
@@ -159,7 +181,7 @@ export function ProfilePage() {
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setSavedMsg(null);
+    setSaveResult(null);
     if (!profile) return;
     const fd = new FormData();
     fd.append('fullName', fullName);
@@ -177,15 +199,15 @@ export function ProfilePage() {
 
   function handlePasswordSave(e: React.FormEvent) {
     e.preventDefault();
-    setPwError(null); setPwOk(null);
+    setPwError(null); setPwOk(false);
     if (!pwState.currentPassword || !pwState.newPassword) {
-      setPwError('Please fill in all password fields.'); return;
+      setPwError({ problem: 'validation.passwordReq' }); return;
     }
     if (pwState.newPassword.length < 8) {
-      setPwError('New password must be at least 8 characters.'); return;
+      setPwError({ problem: 'validation.passwordMin' }); return;
     }
     if (pwState.newPassword !== pwState.confirmPassword) {
-      setPwError('Passwords do not match.'); return;
+      setPwError({ problem: 'validation.passwordMismatch' }); return;
     }
     pwMutation.mutate(pwState);
   }
@@ -211,14 +233,14 @@ export function ProfilePage() {
         {/* ── Personal information ── */}
         <form onSubmit={handleSave}>
           <SectionCard
-            title="Personal Information"
-            description="Your private details — only visible to you and our team."
+            title={t('account.profilePage.personalTitle')}
+            description={t('account.profilePage.personalDesc')}
           >
             {/* Avatar row */}
             <div className="mb-6 flex items-center gap-5">
               <div className="shrink-0">
                 {avatarUrl ? (
-                  <img src={avatarUrl} alt="Avatar" className="h-20 w-20 rounded-full object-cover ring-2 ring-brand-forest/25"  loading="lazy" decoding="async" />
+                  <img src={avatarUrl} alt={t('account.profilePage.avatarAlt')} className="h-20 w-20 rounded-full object-cover ring-2 ring-brand-forest/25"  loading="lazy" decoding="async" />
                 ) : (
                   <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-forest text-3xl font-semibold text-brand-white">
                     {displayName[0]?.toUpperCase() || 'U'}
@@ -228,11 +250,11 @@ export function ProfilePage() {
               <div>
                 <p className="text-sm font-semibold text-brand-charcoal">{displayName}</p>
                 <p className="text-xs text-brand-ink/50">
-                  {profile.role === 'ADMIN' ? 'Administrator' : 'Guest Member'}
+                  {profile.role === 'ADMIN' ? t('account.profilePage.roleAdmin') : t('account.profilePage.roleGuest')}
                 </p>
                 <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full border border-brand-stone px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand-ink transition hover:bg-brand-ink/5">
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-                  Change Photo
+                  {t('account.profilePage.changePhoto')}
                   <input type="file" accept="image/*" onChange={handleAvatarChange} className="sr-only" />
                 </label>
               </div>
@@ -240,68 +262,69 @@ export function ProfilePage() {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <FormField label={t('profile.name')}>
-                <input value={fullName} onChange={(e) => setFullName(e.target.value)} required className={inputCls} placeholder="Your full name" />
+                <input value={fullName} onChange={(e) => setFullName(e.target.value)} required className={inputCls} placeholder={t('account.profilePage.namePlaceholder')} />
               </FormField>
-              <FormField label={t('profile.email')} hint={profile.emailVerified === false ? '⚠ Email not verified. A new verification link will be sent if you change it.' : undefined}>
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className={inputCls} placeholder="your@email.com" />
+              <FormField label={t('profile.email')} hint={profile.emailVerified === false ? t('account.profilePage.emailUnverifiedHint') : undefined}>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className={inputCls} placeholder={t('account.profilePage.emailPlaceholder')} />
               </FormField>
               <FormField label={t('profile.phone')}>
                 <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="+84 90 123 4567" />
               </FormField>
-              <FormField label="Date of Birth">
+              <FormField label={t('account.profilePage.dateOfBirth')}>
                 <input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} className={inputCls} />
               </FormField>
-              <FormField label="Gender">
+              <FormField label={t('account.profilePage.gender')}>
                 <select value={gender} onChange={(e) => setGender(e.target.value)} className={selectCls}>
-                  <option value="">Prefer not to say</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
+                  <option value="">{t('account.profilePage.genderUnset')}</option>
+                  <option value="male">{t('account.profilePage.genderMale')}</option>
+                  <option value="female">{t('account.profilePage.genderFemale')}</option>
+                  <option value="other">{t('account.profilePage.genderOther')}</option>
                 </select>
               </FormField>
-              <FormField label="Nationality">
+              <FormField label={t('account.profilePage.nationality')}>
                 <select value={nationality} onChange={(e) => setNationality(e.target.value)} className={selectCls}>
-                  <option value="">Select Nationality</option>
-                  <option value="Viet Nam">Viet Nam</option>
-                  <option value="United States">United States</option>
-                  <option value="United Kingdom">United Kingdom</option>
-                  <option value="Australia">Australia</option>
-                  <option value="Canada">Canada</option>
-                  <option value="Japan">Japan</option>
-                  <option value="South Korea">South Korea</option>
-                  <option value="China">China</option>
-                  <option value="Singapore">Singapore</option>
-                  <option value="Other">Other</option>
+                  <option value="">{t('account.profilePage.nationalityUnset')}</option>
+                  {NATIONALITIES.map((n) => (
+                    <option key={n.value} value={n.value}>{t(n.key)}</option>
+                  ))}
+                  {nationality && !NATIONALITIES.some((n) => n.value === nationality) ? (
+                    <option value={nationality}>{nationality}</option>
+                  ) : null}
                 </select>
               </FormField>
             </div>
 
             <div className="mt-8 mb-6 border-b border-brand-ink/6 pb-4">
-              <h3 className="text-lg font-semibold text-brand-charcoal">Emergency Contact</h3>
-              <p className="mt-1 text-sm text-brand-ink/60">Required for luxury stays and special requests.</p>
+              <h3 className="text-lg font-semibold text-brand-charcoal">{t('account.profilePage.emergencyTitle')}</h3>
+              <p className="mt-1 text-sm text-brand-ink/60">{t('account.profilePage.emergencyDesc')}</p>
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <FormField label="Contact Name">
-                <input value={emergencyContactName} onChange={(e) => setEmergencyContactName(e.target.value)} className={inputCls} placeholder="e.g. Jane Doe" />
+              <FormField label={t('account.profilePage.contactName')}>
+                <input value={emergencyContactName} onChange={(e) => setEmergencyContactName(e.target.value)} className={inputCls} placeholder={t('account.profilePage.contactNamePlaceholder')} />
               </FormField>
-              <FormField label="Contact Phone">
+              <FormField label={t('account.profilePage.contactPhone')}>
                 <input type="tel" value={emergencyContactPhone} onChange={(e) => setEmergencyContactPhone(e.target.value)} className={inputCls} placeholder="+84 90 123 4567" />
               </FormField>
-              <FormField label="Relationship">
+              <FormField label={t('account.profilePage.relationship')}>
                 <select value={emergencyContactRelation} onChange={(e) => setEmergencyContactRelation(e.target.value)} className={selectCls}>
-                  <option value="">Select Relationship</option>
-                  <option value="Spouse">Spouse</option>
-                  <option value="Parent">Parent</option>
-                  <option value="Sibling">Sibling</option>
-                  <option value="Friend">Friend</option>
-                  <option value="Other">Other</option>
+                  <option value="">{t('account.profilePage.relationUnset')}</option>
+                  {RELATIONS.map((r) => (
+                    <option key={r.value} value={r.value}>{t(r.key)}</option>
+                  ))}
+                  {emergencyContactRelation && !RELATIONS.some((r) => r.value === emergencyContactRelation) ? (
+                    <option value={emergencyContactRelation}>{emergencyContactRelation}</option>
+                  ) : null}
                 </select>
               </FormField>
             </div>
 
-            {savedMsg && (
-              <p className={`mt-5 rounded-[1rem] px-5 py-3.5 text-sm ${savedOk ? 'bg-brand-forest/10 text-brand-forest' : 'bg-red-50 text-red-700'}`}>
-                {savedMsg}
+            {saveResult && (
+              <p
+                data-testid="profile-save-result"
+                role={'ok' in saveResult ? 'status' : 'alert'}
+                className={`mt-5 rounded-[1rem] px-5 py-3.5 text-sm ${'ok' in saveResult ? 'bg-brand-forest/10 text-brand-forest' : 'bg-red-50 text-red-700'}`}
+              >
+                {'ok' in saveResult ? t('settings.profileUpdated') : apiErrorMessage(saveResult.error, lang, t)}
               </p>
             )}
 
@@ -311,10 +334,10 @@ export function ProfilePage() {
                 disabled={updateMutation.isPending}
                 className="rounded-full bg-brand-forest px-7 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white transition hover:bg-brand-forest-deep disabled:opacity-50"
               >
-                {updateMutation.isPending ? 'Saving…' : 'Save Changes'}
+                {updateMutation.isPending ? t('account.profilePage.saving') : t('common.saveChanges')}
               </button>
               <p className="text-xs text-brand-ink/40">
-                Username: <span className="font-medium text-brand-ink/70">{profile.username}</span>
+                {t('account.profilePage.username')}: <span className="font-medium text-brand-ink/70">{profile.username}</span>
               </p>
             </div>
           </SectionCard>
@@ -323,18 +346,18 @@ export function ProfilePage() {
         {/* ── Security ── */}
         <form onSubmit={handlePasswordSave}>
           <SectionCard
-            title="Security"
-            description="Keep your account safe with a strong password."
+            title={t('account.profilePage.securityTitle')}
+            description={t('account.profilePage.securityDesc')}
           >
             <div className="grid gap-5 sm:grid-cols-3">
-              <FormField label="Current Password">
+              <FormField label={t('settings.currentPassword')}>
                 <input type="password" value={pwState.currentPassword} onChange={(e) => setPwState({ ...pwState, currentPassword: e.target.value })} autoComplete="current-password" className={inputCls} placeholder="••••••••" />
               </FormField>
-              <FormField label="New Password">
-                <input type="password" value={pwState.newPassword} onChange={(e) => setPwState({ ...pwState, newPassword: e.target.value })} autoComplete="new-password" className={inputCls} placeholder="Min. 8 characters" />
+              <FormField label={t('account.profilePage.newPassword')}>
+                <input type="password" value={pwState.newPassword} onChange={(e) => setPwState({ ...pwState, newPassword: e.target.value })} autoComplete="new-password" className={inputCls} placeholder={t('account.profilePage.newPasswordPlaceholder')} />
               </FormField>
-              <FormField label="Confirm New Password">
-                <input type="password" value={pwState.confirmPassword} onChange={(e) => setPwState({ ...pwState, confirmPassword: e.target.value })} autoComplete="new-password" className={inputCls} placeholder="Re-enter password" />
+              <FormField label={t('account.profilePage.confirmPassword')}>
+                <input type="password" value={pwState.confirmPassword} onChange={(e) => setPwState({ ...pwState, confirmPassword: e.target.value })} autoComplete="new-password" className={inputCls} placeholder={t('account.profilePage.confirmPlaceholder')} />
               </FormField>
             </div>
 
@@ -352,31 +375,41 @@ export function ProfilePage() {
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs text-brand-ink/50">
-                  {[pwState.newPassword.length >= 8, /[A-Z]/.test(pwState.newPassword), /[0-9]/.test(pwState.newPassword), /[^A-Za-z0-9]/.test(pwState.newPassword)].filter(Boolean).length} / 4 requirements met
+                  {interpolate(t('account.profilePage.strength'), {
+                    n: [pwState.newPassword.length >= 8, /[A-Z]/.test(pwState.newPassword), /[0-9]/.test(pwState.newPassword), /[^A-Za-z0-9]/.test(pwState.newPassword)].filter(Boolean).length,
+                  })}
                 </p>
               </div>
             )}
 
-            {pwError && <p className="mt-4 rounded-[1rem] bg-red-50 px-5 py-3.5 text-sm text-red-700">{pwError}</p>}
-            {pwOk   && <p className="mt-4 rounded-[1rem] bg-brand-forest/10 px-5 py-3.5 text-sm text-brand-forest">{pwOk}</p>}
+            {pwError && (
+              <p data-testid="password-error" role="alert" className="mt-4 rounded-[1rem] bg-red-50 px-5 py-3.5 text-sm text-red-700">
+                {'problem' in pwError ? t(pwError.problem) : apiErrorMessage(pwError.error, lang, t)}
+              </p>
+            )}
+            {pwOk && (
+              <p data-testid="password-ok" role="status" className="mt-4 rounded-[1rem] bg-brand-forest/10 px-5 py-3.5 text-sm text-brand-forest">
+                {t('settings.passwordUpdated')}
+              </p>
+            )}
 
             <button
               type="submit"
               disabled={pwMutation.isPending}
               className="mt-6 rounded-full bg-brand-forest px-7 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-white transition hover:bg-brand-forest-deep disabled:opacity-50"
             >
-              {pwMutation.isPending ? 'Updating…' : 'Update Password'}
+              {pwMutation.isPending ? t('account.profilePage.updating') : t('settings.updatePassword')}
             </button>
           </SectionCard>
         </form>
 
         {/* ── Account Info (read-only) ── */}
-        <SectionCard title="Account Information">
+        <SectionCard title={t('account.profilePage.accountInfoTitle')}>
           <dl className="grid gap-4 sm:grid-cols-2">
             {[
-              { label: 'Username',     value: profile.username },
-              { label: t('profile.role'),         value: profile.role === 'ADMIN' ? 'Administrator' : 'Guest Member' },
-              { label: 'Email Status', value: profile.emailVerified ? '✓ Verified' : '⚠ Not Verified' },
+              { label: t('account.profilePage.username'), value: profile.username },
+              { label: t('profile.role'), value: profile.role === 'ADMIN' ? t('account.profilePage.roleAdmin') : t('account.profilePage.roleGuest') },
+              { label: t('account.profilePage.emailStatus'), value: profile.emailVerified ? t('account.profilePage.emailVerified') : t('account.profilePage.emailNotVerified') },
               { label: t('profile.memberSince'), value: profile.createdAt ? formatDate(profile.createdAt, lang, { month: 'long', day: 'numeric', year: 'numeric' }) : '—' },
             ].map(({ label, value }) => (
               <div key={label}>
