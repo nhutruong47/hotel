@@ -24,6 +24,7 @@ import { amenityLabel, roomTypeLabel, villaDescriptionLabel, villaNameLabel } fr
 import { useVillaText } from './useVillaText';
 import { motion } from 'framer-motion';
 import { CustomSelect } from '../../shared/components/CustomSelect';
+import { Tilt3DCard } from '../../shared/components/Tilt3DCard';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -182,8 +183,9 @@ function EditorialVillaCard({
   const activePhoto = gallery[photoIdx % gallery.length] || villa.imageUrl;
 
   return (
+    <Tilt3DCard intensity={7}>
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[2.2rem] bg-brand-white shadow-[0_18px_60px_rgba(32,52,43,0.07)] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-2 hover:shadow-[0_32px_90px_rgba(32,52,43,0.15)] ${
+      className={`kinetic-card group relative flex h-full flex-col overflow-hidden rounded-[2.2rem] border border-brand-forest/10 bg-brand-white shadow-[0_18px_60px_rgba(32,52,43,0.07)] ${
         featured ? 'lg:flex-row' : ''
       }`}
     >
@@ -340,6 +342,7 @@ function EditorialVillaCard({
         </div>
       </div>
     </article>
+    </Tilt3DCard>
   );
 }
 

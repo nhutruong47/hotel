@@ -65,11 +65,37 @@ test.describe('ISTQB System E2E — Villa Catalog, Checkout & Responsive Layout'
         await expect(page.locator('form').first()).toBeVisible();
     });
 
-    test('no severe horizontal overflow on viewport', async ({ page }) => {
-        await page.goto('/faq', { waitUntil: 'domcontentloaded' });
-        const hasOverflow = await page.evaluate(() => {
-            return document.documentElement.scrollWidth > document.documentElement.clientWidth + 4;
+    for (const route of ['/', '/villas', '/login', '/register', '/offers', '/contact', '/faq']) {
+        test(`no horizontal overflow or layout crash on ${route}`, async ({ page }) => {
+            const errors: string[] = [];
+            page.on('pageerror', (err: Error) => errors.push(err.message));
+
+            await page.route('**/api/v1/**', (r) =>
+                r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) }),
+            );
+
+            const res = await page.goto(route, { waitUntil: 'domcontentloaded' });
+            expect(res?.status(), `HTTP 200 for ${route}`).toBe(200);
+            await expect(page.locator('main')).toBeVisible();
+
+            const hasOverflow = await page.evaluate(() => {
+                return document.documentElement.scrollWidth > document.documentElement.clientWidth + 4;
+            });
+            expect(hasOverflow, `No horizontal overflow on ${route}`).toBe(false);
+            expect(errors, `Zero page errors on ${route}`).toEqual([]);
         });
-        expect(hasOverflow).toBe(false);
+    }
+
+    test('login page renders Social OAuth2 buttons (Google & Apple)', async ({ page }) => {
+        await page.route('**/api/v1/auth/oauth/providers', (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { google: true, apple: false } }),
+            }),
+        );
+        await page.goto('/login', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('button', { name: 'Google' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Apple ID' })).toBeVisible();
     });
 });

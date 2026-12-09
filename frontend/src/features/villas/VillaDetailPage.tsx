@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { DalatWeatherBanner } from './DalatWeatherBanner';
+import { NearbyLandmarksCard } from './NearbyLandmarksCard';
 import Image from 'next/image';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -785,6 +787,14 @@ export const VillaDetailPage = () => {
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Live Da Lat Weather & Nearby Landmarks */}
+      <section className="bg-brand-paper/60 px-5 py-12 sm:px-8 lg:px-12">
+        <div className="mx-auto max-w-[1440px] space-y-6">
+          <DalatWeatherBanner />
+          <NearbyLandmarksCard roomId={villa.id} />
         </div>
       </section>
 

@@ -151,9 +151,11 @@ export const AdminDashboardPage = () => {
   const [tab, setTab] = useState<TabId>('overview');
   const queryClient = useQueryClient();
   const visibleTabs = TABS.filter((item) => {
-    if (user?.role === 'ADMIN') return true;
-    if (user?.role === 'MANAGER') return !['audit', 'users'].includes(item.id);
-    return ['overview', 'bookings', 'contacts', 'inspections'].includes(item.id);
+    const role = user?.role as string | undefined;
+    if (role === 'ADMIN') return true;
+    if (role === 'MANAGER') return !['audit', 'users'].includes(item.id);
+    if (role === 'INSPECTOR') return ['overview', 'inspections', 'maintenances'].includes(item.id);
+    return ['overview', 'bookings', 'contacts', 'inspections', 'maintenances'].includes(item.id);
   });
 
   const dashboard = useQuery({

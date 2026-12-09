@@ -291,3 +291,19 @@ jobs:
           done
           echo "::error title=Next.js build failed twice::$msg"
           exit 1
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E test suite (Desktop & Mobile)
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Upload Playwright E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: frontend/playwright-report/
+          retention-days: 7

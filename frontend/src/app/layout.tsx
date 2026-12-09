@@ -6,6 +6,8 @@ import { Providers } from './providers';
 import { Navbar } from '../shared/components/Navbar';
 import { Footer } from '../shared/components/Footer';
 import { AiChatWidget } from '../features/ai/AiChatWidget';
+import { SpatialExperienceLayer } from '../shared/components/SpatialExperienceLayer';
+import { PageTransitionShell } from '../shared/components/PageTransitionShell';
 
 const marcellus = Marcellus({
   subsets: ['latin'],
@@ -74,11 +76,12 @@ export default function RootLayout({
           Skip to main content
         </a>
         <Providers>
+          <SpatialExperienceLayer />
           <Suspense fallback={null}>
             <Navbar />
           </Suspense>
           <main id="main-content" className="min-h-screen bg-brand-sand">
-            {children}
+            <PageTransitionShell>{children}</PageTransitionShell>
           </main>
           <Footer />
           <AiChatWidget />
