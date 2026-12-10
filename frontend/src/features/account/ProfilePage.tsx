@@ -250,7 +250,13 @@ export function ProfilePage() {
               <div>
                 <p className="text-sm font-semibold text-brand-charcoal">{displayName}</p>
                 <p className="text-xs text-brand-ink/50">
-                  {profile.role === 'ADMIN' ? t('account.profilePage.roleAdmin') : t('account.profilePage.roleGuest')}
+                  {profile.role === 'ADMIN'
+                    ? t('account.profilePage.roleAdmin')
+                    : profile.role === 'MANAGER'
+                      ? (lang === 'vi' ? 'Quản lý' : 'Manager')
+                      : profile.role === 'STAFF'
+                        ? (lang === 'vi' ? 'Nhân viên' : 'Staff')
+                        : t('account.profilePage.roleGuest')}
                 </p>
                 <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full border border-brand-stone px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-brand-ink transition hover:bg-brand-ink/5">
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
@@ -408,7 +414,17 @@ export function ProfilePage() {
           <dl className="grid gap-4 sm:grid-cols-2">
             {[
               { label: t('account.profilePage.username'), value: profile.username },
-              { label: t('profile.role'), value: profile.role === 'ADMIN' ? t('account.profilePage.roleAdmin') : t('account.profilePage.roleGuest') },
+              {
+                label: t('profile.role'),
+                value:
+                  profile.role === 'ADMIN'
+                    ? t('account.profilePage.roleAdmin')
+                    : profile.role === 'MANAGER'
+                      ? (lang === 'vi' ? 'Quản lý' : 'Manager')
+                      : profile.role === 'STAFF'
+                        ? (lang === 'vi' ? 'Nhân viên' : 'Staff')
+                        : t('account.profilePage.roleGuest'),
+              },
               { label: t('account.profilePage.emailStatus'), value: profile.emailVerified ? t('account.profilePage.emailVerified') : t('account.profilePage.emailNotVerified') },
               { label: t('profile.memberSince'), value: profile.createdAt ? formatDate(profile.createdAt, lang, { month: 'long', day: 'numeric', year: 'numeric' }) : '—' },
             ].map(({ label, value }) => (

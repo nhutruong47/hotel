@@ -23,8 +23,10 @@ const sansFont = Plus_Jakarta_Sans({
   variable: '--font-sans-next',
 });
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://nhu-villas.vercel.app').replace(/\/+$/, '');
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://nhu-villas.vercel.app'),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'Nhu Villas | Private Luxury Villa Retreats',
     template: '%s | Nhu Villas',
@@ -38,7 +40,7 @@ export const metadata: Metadata = {
     title: 'Nhu Villas | Private Luxury Villa Retreats',
     description:
       'Private pool villas, calm architecture, and refined hospitality for direct luxury stays.',
-    url: 'https://nhu-villas.vercel.app',
+    url: SITE_URL,
     siteName: 'Nhu Villas',
     images: [
       {

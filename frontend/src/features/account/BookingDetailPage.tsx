@@ -6,6 +6,7 @@ import { api, API_PATHS } from '../../shared/api/client';
 import { notFound } from 'next/navigation';
 import { useState } from 'react';
 import { ReviewForm } from './components/ReviewForm';
+import { GuestLuxuryStayPanel } from './components/GuestLuxuryStayPanel';
 import { DomesticPaymentPanel } from '../booking/DomesticPaymentPanel';
 import { useCurrency, useDateFormat, useTranslation } from '../../shared/i18n/hooks';
 import { interpolate } from '../../shared/i18n/format';
@@ -261,6 +262,8 @@ export const BookingDetailPage = ({ bookingId }: { bookingId: string }) => {
           )}
         </div>
       </div>
+
+      <GuestLuxuryStayPanel bookingId={booking.id} status={booking.status} />
       
       {showReviewModal && (
         <ReviewForm 

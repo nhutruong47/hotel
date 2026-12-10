@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { fallbackVillas } from '../features/villas/villaFallbacks';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://nhu-villas.vercel.app';
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://nhu-villas.vercel.app').replace(/\/+$/, '');
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
