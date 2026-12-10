@@ -133,8 +133,8 @@ html {
   scroll-behavior: auto;
 }
 
-body {
-  overflow-x: hidden;
+html, body {
+  overflow-x: clip;
 }
 
 html.lenis, html.lenis body {

@@ -458,11 +458,11 @@ export const VillasPage = () => {
   };
 
   const vibePills: { id: VibeCategory; icon: string; labelVi: string; labelEn: string }[] = [
-    { id: 'all', icon: '✨', labelVi: 'Tất Cả Tuyệt Tác', labelEn: 'All Sanctuaries' },
-    { id: 'water', icon: '🌊', labelVi: 'Thủy Đình & Hồ Vô Cực', labelEn: 'Infinity Pool & Water' },
-    { id: 'forest', icon: '🌲', labelVi: 'Ẩn Mình Giữa Rừng Thông', labelEn: 'Deep Pine Seclusion' },
-    { id: 'family', icon: '🥂', labelVi: 'Dinh Thự Gia Đình & Tiệc Riêng', labelEn: 'Family & Hosted Estates' },
-    { id: 'couple', icon: '💑', labelVi: 'Trăng Mật Lãng Mạn', labelEn: 'Intimate Couples Retreat' },
+    { id: 'all', icon: '', labelVi: 'Tất cả biệt thự', labelEn: 'All sanctuaries' },
+    { id: 'water', icon: '', labelVi: 'Thủy đình & Hồ vô cực', labelEn: 'Infinity pool & water' },
+    { id: 'forest', icon: '', labelVi: 'Ẩn mình giữa rừng thông', labelEn: 'Deep pine seclusion' },
+    { id: 'family', icon: '', labelVi: 'Dinh thự gia đình', labelEn: 'Family & hosted estates' },
+    { id: 'couple', icon: '', labelVi: 'Trăng mật lãng mạn', labelEn: 'Intimate couples retreat' },
   ];
 
   return (
@@ -471,9 +471,9 @@ export const VillasPage = () => {
         {/* Architectural Hero Header */}
         <div className="mb-10 grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-end">
           <div>
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-brand-forest/20 bg-brand-paper px-4 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-brand-forest">
-              <span>🏛️ {t('villas.collection')}</span>
-              <span>·</span>
+            <div className="mb-4 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-2xl border border-brand-forest/20 bg-brand-paper px-4 py-1.5 text-xs font-medium text-brand-forest sm:rounded-full">
+              <span>{t('villas.collection')}</span>
+              <span aria-hidden="true">·</span>
               <span>Hồ Tuyền Lâm, Đà Lạt</span>
             </div>
             <h1 className="max-w-[14ch] font-serif text-5xl leading-[1.02] text-brand-charcoal sm:text-6xl lg:text-7xl">
@@ -488,43 +488,40 @@ export const VillasPage = () => {
                 : t('villas.subtitle')}
             </p>
 
-            {/* 3 Avant-Garde View Mode Switcher */}
-            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-brand-stone bg-brand-paper p-1.5 shadow-sm">
+            {/* 3 View Mode Switcher */}
+            <div className="inline-flex w-full flex-wrap items-center gap-1 rounded-2xl border border-brand-stone bg-brand-paper p-1.5 shadow-sm sm:w-auto sm:flex-nowrap sm:rounded-full">
               <button
                 type="button"
                 onClick={() => setViewMode('spotlight')}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all ${
+                className={`whitespace-nowrap rounded-xl px-4 py-2 text-xs font-medium transition-colors sm:rounded-full ${
                   viewMode === 'spotlight'
-                    ? 'bg-brand-forest-deep text-white shadow-md'
-                    : 'text-brand-ink/70 hover:text-brand-charcoal'
+                    ? 'bg-brand-forest-deep text-white shadow-sm'
+                    : 'text-brand-ink/75 hover:text-brand-charcoal'
                 }`}
               >
-                <span>🎬</span>
-                <span>{isVi ? 'Sân Khấu Điện Ảnh' : 'Spotlight Stage'}</span>
+                {isVi ? 'Sân khấu điện ảnh' : 'Spotlight stage'}
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('bento')}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all ${
+                className={`whitespace-nowrap rounded-xl px-4 py-2 text-xs font-medium transition-colors sm:rounded-full ${
                   viewMode === 'bento'
-                    ? 'bg-brand-forest-deep text-white shadow-md'
-                    : 'text-brand-ink/70 hover:text-brand-charcoal'
+                    ? 'bg-brand-forest-deep text-white shadow-sm'
+                    : 'text-brand-ink/75 hover:text-brand-charcoal'
                 }`}
               >
-                <span>📰</span>
-                <span>{isVi ? 'Tạp Chí Bất Đối Xứng' : 'Editorial Bento'}</span>
+                {isVi ? 'Tạp chí bất đối xứng' : 'Editorial bento'}
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('blueprint')}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all ${
+                className={`whitespace-nowrap rounded-xl px-4 py-2 text-xs font-medium transition-colors sm:rounded-full ${
                   viewMode === 'blueprint'
-                    ? 'bg-brand-forest-deep text-white shadow-md'
-                    : 'text-brand-ink/70 hover:text-brand-charcoal'
+                    ? 'bg-brand-forest-deep text-white shadow-sm'
+                    : 'text-brand-ink/75 hover:text-brand-charcoal'
                 }`}
               >
-                <span>🗺️</span>
-                <span>{isVi ? 'Bản Đồ Đồi Thông' : 'Estate Masterplan'}</span>
+                {isVi ? 'Bản đồ đồi thông' : 'Estate masterplan'}
               </button>
             </div>
           </div>
