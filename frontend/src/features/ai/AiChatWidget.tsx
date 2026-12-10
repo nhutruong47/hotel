@@ -108,7 +108,7 @@ export const AiChatWidget = () => {
       </button>
 
       <div
-        className={`fixed bottom-6 right-6 z-50 flex h-[500px] max-h-[80vh] w-[350px] flex-col overflow-hidden rounded-2xl border border-brand-ink/10 bg-brand-paper shadow-2xl transition-all duration-300 ${
+        className={`fixed bottom-6 right-6 z-50 flex h-[500px] max-h-[80vh] w-[350px] flex-col overflow-hidden rounded-2xl border border-brand-ink/10 bg-brand-paper shadow-2xl transition-[transform,opacity,background-color,border-color] duration-300 ${
           isOpen ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-10 opacity-0'
         }`}
       >
@@ -205,7 +205,7 @@ export const AiChatWidget = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={t('common.aiPlaceholder')}
-              className="w-full rounded-full border border-brand-ink/20 bg-brand-white px-4 py-2.5 pr-12 text-sm text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-forest-deep focus:outline-none focus:ring-1 focus:ring-brand-forest-deep transition-all"
+              className="w-full rounded-full border border-brand-ink/20 bg-brand-white px-4 py-2.5 pr-12 text-sm text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-forest-deep focus:outline-none focus:ring-1 focus:ring-brand-forest-deep transition-[transform,opacity,background-color,border-color]"
               disabled={chatMutation.isPending}
             />
             <button

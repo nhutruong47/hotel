@@ -54,8 +54,6 @@ function AuthShell({
           className="h-full w-full object-cover opacity-20 mix-blend-luminosity"
          loading="lazy" decoding="async" />
         <div className="absolute inset-0 bg-gradient-to-br from-brand-forest-deep via-brand-forest-deep/95 to-black/90" />
-        <div className="absolute -left-24 top-1/4 h-[440px] w-[440px] rounded-full bg-brand-sage/20 blur-[150px]" />
-        <div className="absolute bottom-0 right-0 h-[360px] w-[360px] rounded-full bg-amber-300/10 blur-[140px]" />
       </div>
 
       <div className="relative mx-auto grid min-h-[100dvh] max-w-[1340px] gap-10 px-5 pb-16 pt-28 sm:px-8 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:px-12 lg:pt-32">
@@ -74,8 +72,8 @@ function AuthShell({
               </span>
             </div>
 
-            <p className="mt-8 text-xs font-semibold uppercase tracking-[0.26em] text-amber-300">
-              ✦ {eyebrow}
+            <p className="mt-8 text-xs font-medium tracking-[0.06em] text-amber-200/90">
+              {eyebrow}
             </p>
             <h1 className="mt-3 max-w-[14ch] font-serif text-4xl font-light leading-[1.05] tracking-tight text-white sm:text-6xl">
               {headline}

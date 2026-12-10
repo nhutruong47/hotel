@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState } from "react";
 import Link from "next/link";
 import { api, API_PATHS } from "../../../shared/api/client";
@@ -206,7 +206,7 @@ export const ContactPage = () => {
         >
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-sage">
-              ✨ {isVi ? "Mẫu Yêu Cầu Nhanh 1-Chạm" : "1-Click Concierge Request Templates"}
+              {isVi ? "Mẫu yêu cầu nhanh" : "Quick Concierge Templates"}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {CONCIERGE_PRESETS.map((preset) => (

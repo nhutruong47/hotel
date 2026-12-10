@@ -37,7 +37,7 @@ function ToggleGroup<T extends string>({
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
-          className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-all ${
+          className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors ${
             value === opt.value
               ? 'bg-brand-forest text-brand-white shadow-sm'
               : 'border border-brand-stone text-brand-ink/70 hover:bg-brand-ink/4 hover:text-brand-ink'

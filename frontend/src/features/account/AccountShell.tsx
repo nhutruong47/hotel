@@ -132,7 +132,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] transition-all ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] transition-colors ${
                   isActive
                     ? 'bg-brand-forest text-brand-white'
                     : 'text-brand-ink/60 hover:bg-brand-ink/5 hover:text-brand-ink'
@@ -183,7 +183,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all ${
+                    className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-brand-forest/8 text-brand-forest'
                         : 'text-brand-ink/70 hover:bg-brand-ink/4 hover:text-brand-ink'
@@ -202,7 +202,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => logoutMutation.mutate()}
                 disabled={logoutMutation.isPending}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-600/80 transition-all hover:bg-red-50 hover:text-red-600"
+                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-600/80 transition-colors hover:bg-red-50 hover:text-red-600"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>

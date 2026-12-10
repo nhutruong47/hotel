@@ -148,7 +148,7 @@ export function NotificationsPage() {
             <button
               key={f.key}
               onClick={() => setFilter(f.key)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
                 isActive
                   ? 'bg-brand-forest text-brand-white shadow-sm'
                   : 'text-brand-ink/60 hover:bg-brand-ink/4 hover:text-brand-ink'

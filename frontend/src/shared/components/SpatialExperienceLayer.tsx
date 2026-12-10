@@ -66,11 +66,11 @@ export function SpatialExperienceLayer() {
 
   return (
     <>
-      {/* 1. Kinetic Scroll Telemetry Progress Bar */}
+      {/* 1. Kinetic Scroll Progress Bar */}
       <motion.div
         aria-hidden="true"
         style={{ scaleX: smoothProgress, transformOrigin: '0% 50%' }}
-        className="pointer-events-none fixed left-0 right-0 top-0 z-[90] h-[3px] bg-gradient-to-r from-brand-forest via-brand-gold to-amber-300 shadow-[0_0_16px_rgba(196,154,87,0.75)]"
+        className="pointer-events-none fixed left-0 right-0 top-0 z-[90] h-[2px] bg-brand-gold"
       />
 
       {/* 2. Volumetric Cursor Spotlight (Desktop only) */}
@@ -87,19 +87,19 @@ export function SpatialExperienceLayer() {
       )}
 
       {/* 3. Subtle Luxury Spatial HUD Pill (Bottom-Left) */}
-      <div className="fixed bottom-4 left-4 z-[60] hidden items-center gap-2.5 rounded-full border border-white/15 bg-brand-forest-deep/85 px-3.5 py-1.5 text-[0.65rem] font-mono uppercase tracking-[0.16em] text-brand-paper/90 shadow-[0_12px_36px_rgba(10,20,16,0.35)] backdrop-blur-xl md:flex">
-        <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]" />
-        <span className="text-amber-200/90">1,520M</span>
+      <div className="fixed bottom-4 left-4 z-[60] hidden items-center gap-2.5 rounded-full border border-white/15 bg-brand-forest-deep/90 px-3.5 py-1.5 font-mono text-[0.7rem] text-brand-paper/90 shadow-lg backdrop-blur-xl md:flex">
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-300" />
+        <span className="text-amber-200/90">1,520m</span>
         <span className="text-white/30">·</span>
         <span className="tabular-nums text-white/80">{String(scrollPct).padStart(2, '0')}%</span>
         <span className="text-white/30">·</span>
         <button
           type="button"
           onClick={toggleKinetic}
-          title="Bật/tắt chế độ chuyển động 3D mạnh"
-          className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[0.6rem] font-semibold text-amber-200 transition hover:bg-amber-300 hover:text-brand-forest-deep"
+          title="Bật/tắt chế độ chuyển động 3D"
+          className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[0.65rem] font-medium text-amber-200 transition-colors hover:bg-amber-200 hover:text-brand-forest-deep"
         >
-          3D {kineticEnabled ? 'ON' : 'CALM'}
+          3D {kineticEnabled ? 'On' : 'Calm'}
         </button>
       </div>
     </>

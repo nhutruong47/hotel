@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useTranslation } from "../../../shared/i18n/hooks";
@@ -125,7 +125,7 @@ export const GalleryPage = () => {
       <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "ALL", label: isVi ? "✦ Toàn Bộ Triển Lãm (06)" : "✦ Complete Monograph (06)" },
+            { id: "ALL", label: isVi ? "Toàn bộ triển lãm (6)" : "Complete monograph (6)" },
             { id: "ARCHITECTURE", label: isVi ? "🏛️ Kiến Trúc & Đồi Thông" : "🏛️ Architecture" },
             { id: "WATER", label: isVi ? "🌊 Hồ Vô Cực & Mặt Hồ" : "🌊 Water & Mist" },
             { id: "INTERIOR", label: isVi ? "🛏️ Nội Thất Thủ Công" : "🛏️ Interiors" },

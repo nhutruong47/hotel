@@ -88,8 +88,8 @@ const RELATIONS: Array<{ value: string; key: TranslationKey }> = [
 /** Problems found in the browser before the request is sent. */
 type PasswordProblem = 'validation.passwordReq' | 'validation.passwordMin' | 'validation.passwordMismatch';
 
-const inputCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all';
-const selectCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all';
+const inputCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-colors';
+const selectCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-colors';
 
 export function ProfilePage() {
   const queryClient = useQueryClient();
@@ -371,7 +371,7 @@ export function ProfilePage() {
                     /[0-9]/.test(pwState.newPassword),
                     /[^A-Za-z0-9]/.test(pwState.newPassword),
                   ].map((passed, i) => (
-                    <div key={i} className={`h-1 flex-1 rounded-full transition-all ${passed ? 'bg-brand-forest' : 'bg-brand-stone'}`} />
+                    <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${passed ? 'bg-brand-forest' : 'bg-brand-stone'}`} />
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs text-brand-ink/50">

@@ -431,7 +431,7 @@ export function BookingsPage() {
             <button
               key={item.key}
               onClick={() => { setTab(item.key); setPage(1); }}
-              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
+              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
                 isActive
                   ? 'bg-brand-forest text-brand-white shadow-sm'
                   : 'text-brand-ink/60 hover:bg-brand-ink/4 hover:text-brand-ink'

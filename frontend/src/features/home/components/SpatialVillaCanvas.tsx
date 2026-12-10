@@ -140,13 +140,13 @@ function ArchitecturalVillaModel() {
 export function SpatialVillaCanvas() {
   return (
     <div className="relative h-[420px] w-full overflow-hidden rounded-[2.2rem] border border-white/15 bg-gradient-to-br from-[#0b1712] via-[#132920] to-[#08120e] shadow-[0_32px_100px_rgba(6,16,12,0.55)] sm:h-[520px]">
-      {/* Tech HUD Overlay Header */}
+      {/* Quiet Spatial Controls Overlay */}
       <div className="pointer-events-none absolute left-5 top-5 z-10 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-black/45 px-3.5 py-1.5 font-mono text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-amber-200 backdrop-blur-md">
-          <span className="h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
-          REAL-TIME WEBGL 3D PAVILION
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3.5 py-1.5 text-xs font-medium text-amber-100 backdrop-blur-md">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+          Mô hình 3D WebGL
         </span>
-        <span className="rounded-full border border-emerald-300/20 bg-black/35 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-emerald-200/85 backdrop-blur-md">
+        <span className="rounded-full border border-white/10 bg-black/40 px-3 py-1.5 text-xs text-white/80 backdrop-blur-md">
           Kéo để xoay 360°
         </span>
       </div>

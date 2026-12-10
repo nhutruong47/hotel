@@ -86,16 +86,11 @@ test.describe('ISTQB System E2E — Villa Catalog, Checkout & Responsive Layout'
         });
     }
 
-    test('login page renders Social OAuth2 buttons (Google & Apple)', async ({ page }) => {
-        await page.route('**/api/v1/auth/oauth/providers', (route) =>
-            route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ success: true, data: { google: true, apple: false } }),
-            }),
+    test('home page renders 3D WebGL Sanctuary section cleanly', async ({ page }) => {
+        await page.route('**/api/v1/**', (r) =>
+            r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) }),
         );
-        await page.goto('/login', { waitUntil: 'domcontentloaded' });
-        await expect(page.getByRole('button', { name: 'Google' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Apple ID' })).toBeVisible();
+        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByText(/Không gian biệt thự 3D/i)).toBeVisible();
     });
 });

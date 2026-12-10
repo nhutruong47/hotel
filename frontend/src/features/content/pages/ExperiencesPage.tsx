@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useTranslation } from "../../../shared/i18n/hooks";
@@ -148,7 +148,7 @@ export const ExperiencesPage = () => {
       <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "ALL", label: isVi ? "✦ Tất Cả Trải Nghiệm (05)" : "✦ All Rituals (05)" },
+            { id: "ALL", label: isVi ? "Tất cả trải nghiệm (5)" : "All rituals (5)" },
             { id: "DAWN", label: isVi ? "🌅 Bình Minh Sương Sớm" : "🌅 Dawn Mist" },
             { id: "WELLNESS", label: isVi ? "🧘 Thủy Trị Liệu & Tắm Rừng" : "🧘 Wellness & Spa" },
             { id: "EXPLORE", label: isVi ? "🍃 Du Ngoạn Bản Địa" : "🍃 Highland Discovery" },

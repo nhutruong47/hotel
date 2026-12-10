@@ -629,22 +629,16 @@ export const HomePage = () => {
       <Hero />
       <PromotionMarquee />
       <section className="relative overflow-hidden bg-[#0a1510] px-5 py-20 text-brand-paper sm:px-8 lg:px-12">
-        <div className="tech-grid-bg pointer-events-none absolute inset-0 opacity-60" />
         <div className="relative mx-auto max-w-[1440px] space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-[0.28em] text-amber-300">
-                ✦ SPATIAL LUXURY · WEBGL 3D ARCHITECTURE
-              </p>
-              <h2 className="mt-3 font-serif text-3xl font-light text-white sm:text-5xl">
-                Trải nghiệm không gian 3D &amp; Công nghệ nghỉ dưỡng
-              </h2>
-            </div>
+            <h2 className="max-w-2xl font-serif text-3xl font-normal text-white sm:text-5xl">
+              Không gian biệt thự 3D &amp; Vận hành thông minh tại Hồ Tuyền Lâm
+            </h2>
             <Link
               href="/villas"
-              className="shimmer-gold inline-flex items-center gap-2 rounded-full border border-amber-300/40 px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-amber-100 transition hover:scale-105 hover:border-amber-200"
+              className="inline-flex items-center gap-2 rounded-full border border-amber-200/35 bg-white/5 px-6 py-3 text-sm font-medium text-amber-100 transition-colors hover:border-amber-200 hover:bg-amber-200 hover:text-brand-forest-deep"
             >
-              Khám phá Bộ sưu tập Villa →
+              Khám phá bộ sưu tập Villa →
             </Link>
           </div>
 
@@ -653,28 +647,22 @@ export const HomePage = () => {
           <div className="grid gap-4 md:grid-cols-3">
             {[
               {
-                tag: '01 · SMART LOCK',
                 title: 'Tự check-in không tiếp xúc',
-                desc: 'Mã PIN 6 số tự động cấp ngay sau thanh toán VietQR / Stripe và gửi tức thời qua Zalo ZNS.',
+                desc: 'Mã PIN 6 số tự động cấp sau khi thanh toán VietQR hoặc Stripe và gửi trực tiếp qua Zalo ZNS.',
               },
               {
-                tag: '02 · DRONE SURVEY',
                 title: 'Kiểm định biệt thự bằng Drone',
-                desc: 'Quét nhiệt, độ trong hồ bơi và kết cấu mái trước khi đón khách để đảm bảo chuẩn 5 sao.',
+                desc: 'Quét nhiệt, độ trong hồ bơi và kết cấu mái trước giờ nhận phòng để đảm bảo chuẩn lưu trú.',
               },
               {
-                tag: '03 · AI CONCIERGE',
-                title: 'Trợ lý Gemini + Thời tiết thực',
-                desc: 'Gợi ý biệt thự, báo giá theo tỷ giá FX thực và thiết kế lịch trình theo thời tiết Hồ Tuyền Lâm.',
+                title: 'Trợ lý Gemini & thời tiết thực',
+                desc: 'Gợi ý biệt thự theo nhu cầu, quy đổi tỷ giá thực và thiết kế lịch trình theo thời tiết Đà Lạt.',
               },
             ].map((item) => (
-              <Tilt3DCard key={item.tag} intensity={8}>
-                <div className="glass-spatial h-full rounded-3xl p-6">
-                  <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-amber-300">
-                    {item.tag}
-                  </p>
-                  <h3 className="mt-2 font-serif text-xl text-white">{item.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-brand-paper/75">{item.desc}</p>
+              <Tilt3DCard key={item.title} intensity={6}>
+                <div className="h-full rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+                  <h3 className="font-serif text-xl text-white">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-brand-paper/75">{item.desc}</p>
                 </div>
               </Tilt3DCard>
             ))}

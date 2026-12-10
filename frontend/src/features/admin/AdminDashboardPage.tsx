@@ -749,7 +749,7 @@ function RoomForm({
               key={t.id}
               type="button"
               onClick={() => setFormTab(t.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-all ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors ${
                 formTab === t.id
                   ? 'bg-brand-forest text-brand-white shadow-sm'
                   : 'text-brand-ink/65 hover:text-brand-charcoal'
@@ -880,7 +880,7 @@ function RoomForm({
                   key={a.id}
                   type="button"
                   onClick={() => toggleAmenity(a.id)}
-                  className={`flex items-center gap-2.5 rounded-[1rem] p-3 text-left text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-2.5 rounded-[1rem] p-3 text-left text-xs font-semibold transition-colors ${
                     selected
                       ? 'border-2 border-brand-forest bg-brand-forest/10 text-brand-forest shadow-sm'
                       : 'border border-brand-stone bg-brand-white text-brand-charcoal hover:border-brand-forest/50'

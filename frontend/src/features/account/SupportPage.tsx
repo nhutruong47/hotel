@@ -39,7 +39,7 @@ export function SupportPage() {
     submitMutation.mutate(formState);
   }
 
-  const inputCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all';
+  const inputCls = 'mt-2 h-12 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-colors';
 
   return (
     <div>
@@ -61,7 +61,7 @@ export function SupportPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('account.support.search')}
-                className="h-10 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all"
+                className="h-10 w-full rounded-full border border-brand-stone bg-brand-white px-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-colors"
               />
             </div>
 
@@ -146,7 +146,7 @@ export function SupportPage() {
                   onChange={(e) => setFormState({ ...formState, message: e.target.value })}
                   required
                   rows={5}
-                  className="mt-2 w-full rounded-[1.25rem] border border-brand-stone bg-brand-white p-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-all"
+                  className="mt-2 w-full rounded-[1.25rem] border border-brand-stone bg-brand-white p-5 text-sm text-brand-charcoal placeholder:text-brand-ink/40 focus:border-brand-forest focus:outline-none focus:ring-1 focus:ring-brand-forest transition-colors"
                   placeholder={t('account.support.messagePlaceholder')}
                 />
               </label>

@@ -1144,7 +1144,7 @@ function CreateInspectionModal({
               <option value="DRONE_FACADE_SURVEY">🚁 Drone Façade & Balcony Survey</option>
               <option value="THERMAL_FACADE">🌡️ Thermal Heat Leakage / HVAC Survey</option>
               <option value="POOL_FACILITY">🏊 Private Pool & Equipment Audit</option>
-              <option value="PRE_CHECKIN">✨ Pre-Checkin Luxury Readiness Check</option>
+              <option value="PRE_CHECKIN">Pre-Checkin Luxury Readiness Check</option>
               <option value="POST_CHECKOUT">🔍 Post-Checkout Clearance Check</option>
               <option value="ROUTINE_CHECK">📋 Routine Staff Inspection</option>
               <option value="MAINTENANCE_AUDIT">🛠️ Post-Maintenance Engineering Audit</option>
